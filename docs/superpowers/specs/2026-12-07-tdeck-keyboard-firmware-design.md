@@ -176,9 +176,11 @@ seinen anderen Projekten.
 
 #### Ereignismodus – Einzelheiten
 
-- Ein Lesezugriff von 1 Byte liefert das älteste Ereignis aus der Warteschlange oder
-  `0x00`, wenn keine Ereignisse vorliegen. Liest der Master n Bytes, bekommt er bis zu n
-  Ereignisse, mit `0x00` aufgefüllt. Das erlaubt Abholen in Blöcken.
+- Jeder Lesezugriff liefert genau 1 Byte: das älteste Ereignis aus der Warteschlange
+  oder `0x00`, wenn keine Ereignisse vorliegen. Abholen in Blöcken gibt es nicht, weil
+  der Arduino-I2C-Slave die vom Master angeforderte Länge nicht kennt: Vorab
+  bereitgestellte, aber nicht gelesene Ereignisse gingen sonst verloren
+  (Korrektur nach Durchsicht der Original-Firmware).
 - **Kodierung eines Ereignisbytes:** Bits 0–5 = Tastennummer + 1 (1–35), Bit 7 = 1
   bei Loslassen, 0 bei Drücken, Bit 6 = 0. Tastennummer = `spalte * 7 + zeile`.
   `0x00` heißt also nie „Taste“.
@@ -188,7 +190,7 @@ seinen anderen Projekten.
 - Im Ereignismodus gibt es **keine** Zeichenübersetzung und **keine** Tastenkürzel der
   Firmware (ALT+B, ALT+C). Die App hat die volle Kontrolle. Modifier sind gewöhnliche
   Tasten mit eigenen Ereignissen.
-- Beim Wechsel in den Ereignismodus wird die Warteschlange geleert.
+- Beim Wechsel in den Ereignismodus wird die Warteschlange geleert und mit Drück-Ereignissen für gehaltene Tasten gefüllt (siehe „Moduswechsel und Warteschlangen“).
 
 #### Versionsabfrage – Einzelheiten
 
@@ -199,7 +201,9 @@ seinen anderen Projekten.
   ist die neue Firmware vorhanden. Die Original-Firmware ignoriert `0x08` und liefert
   ein Zeichen oder `0x00`.
   Restrisiko: Bei der Original-Firmware könnte ein wartendes Zeichen zufällig `0xC3`
-  sein. Das ist unmöglich, weil die Tastatur nur ASCII < 0x80 erzeugt.
+  sein. Das ist ausgeschlossen: Die Original-Firmware erzeugt nur Werte < 0x80 und, als
+  einzigen Wert darüber, `0xE0` (Shift auf einen `NULL`-Eintrag der Symbolebene,
+  Original-Eigenheit).
 
 ### Moduswechsel und Warteschlangen (Festlegungen des Designers)
 
@@ -210,10 +214,13 @@ seinen anderen Projekten.
 - Zeichen werden nur im Standardmodus erzeugt, Ereignisse nur im Ereignismodus.
 - ALT+B funktioniert im Standard- und im Raw-Modus (wie im Original), nicht im
   Ereignismodus.
-- **Lesen von mehr Bytes als vorgesehen:** Im Standardmodus enthält nur das erste Byte
-  ein Zeichen (es wird genau eines aus der Warteschlange genommen), der Rest ist `0x00`.
-  Im Raw-Modus sind die Bytes ab dem 6. `0x00`. t-64, t-SSH und Meshtastic lesen im
-  Standardmodus nur 1 Byte.
+- **Antwortlänge je Modus fest:** Standardmodus 1 Byte, Raw-Modus 5 Bytes,
+  Ereignismodus 1 Byte, Versionsantwort 2 Bytes (wie im Original stellt die Firmware
+  genau diese Bytes bereit; was ein Master darüber hinaus liest, ist undefiniert).
+  t-64, t-SSH und Meshtastic lesen im Standardmodus nur 1 Byte.
+- **Beim Einschalten des Ereignismodus** werden die Warteschlangen geleert und für
+  jede in diesem Moment gehaltene Taste ein Drück-Ereignis eingereiht. So kennt die
+  App den Ausgangszustand, und ein späteres Loslassen ist nie „verwaist“.
 
 ### Tastatur-Abtastung und Entprellung
 
