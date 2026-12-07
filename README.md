@@ -17,7 +17,9 @@ it offers:
 - a **version query** (`0x08`),
 - debouncing and a queue, so nothing is lost when typing fast.
 
-Protocol for app developers: [docs/PROTOCOL.md](docs/PROTOCOL.md). Changes: [CHANGELOG.md](CHANGELOG.md).
+Protocol for app developers: [docs/PROTOCOL.md](docs/PROTOCOL.md). A driver for your app that also
+works with the original firmware: [examples/app-integration](examples/app-integration) (explained in the
+[wiki](https://github.com/steitec/t-keyboard/wiki/Using-it-in-your-app)). Changes: [CHANGELOG.md](CHANGELOG.md).
 Guides in the [wiki](https://github.com/steitec/t-keyboard/wiki).
 
 ## Build and test
@@ -84,6 +86,7 @@ src/hw/     matrix scanning, I2C slave
 src/main.cpp
 test/       Unity tests (pio test -e native)
 tools/s3-tester/   test program for the T-Deck
+examples/app-integration/   driver + example app for your own T-Deck app
 docs/reference/    LilyGO's original firmware (MIT), the reference for compatibility
 ```
 

@@ -1,0 +1,7 @@
+{
+  "name": "TDeckKeyboard",
+  "version": "0.1.0",
+  "description": "Driver for the LilyGO T-Deck keyboard: uses the T-Keyboard firmware's events, sleep/wake and falls back to the original firmware",
+  "frameworks": "arduino",
+  "platforms": "espressif32"
+}

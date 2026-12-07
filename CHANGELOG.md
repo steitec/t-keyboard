@@ -19,3 +19,5 @@ Not yet tested on the device (the programming cable has not arrived yet).
 - Debouncing and a queue: no characters are lost when typing fast.
 - Fixed compared with the original: `0x01` swallowed the following byte.
 - S3 test program (`tools/s3-tester/`) and protocol description (`docs/PROTOCOL.md`).
+- Example driver for apps (`examples/app-integration/`): uses events and sleep/wake with the new
+  firmware and falls back to characters with the original firmware.
