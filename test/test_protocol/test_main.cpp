@@ -231,6 +231,13 @@ static void test_mode_switch_clears_queue() {
     expectRead(r, {0x00});
 }
 
+static void test_mode_switch_clears_pending_version() {
+    Rig r;
+    r.send({0x08});
+    r.send({0x04});
+    expectRead(r, {0x00});
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_boot_read_is_zero);
@@ -256,5 +263,6 @@ int main() {
     RUN_TEST(test_overflow_marker_again_after_drain);
     RUN_TEST(test_sleep_keeps_reporting_keys);
     RUN_TEST(test_mode_switch_clears_queue);
+    RUN_TEST(test_mode_switch_clears_pending_version);
     return UNITY_END();
 }

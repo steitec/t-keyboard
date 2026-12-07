@@ -18,7 +18,12 @@ void Backlight::setAltBDuty(uint8_t duty) {
 }
 
 void Backlight::toggleAltB() {
-    if (asleep_) return;  // waking is the app's decision
+    if (asleep_) {
+        // Explicit backlight key: end sleep and light up, so ALT+B still works when the
+        // app that sent 0x05 is gone (e.g. S3 restarted into Meshtastic).
+        asleep_ = false;
+        on_ = false;
+    }
     if (on_) {
         on_ = false;
         show(0);

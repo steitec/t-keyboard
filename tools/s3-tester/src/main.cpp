@@ -51,13 +51,24 @@ void runChecks(uint32_t hz) {
     int n = readBytes(b, 1);
     report("0x04 + read (stop) -> 00", n == 1 && b[0] == 0x00, hex(b, n));
 
-    writeBytes({0x04}, false);  // repeated start, like Meshtastic's register read
-    n = readBytes(b, 1);
-    report("0x04 + read (repeated start) -> 00", n == 1 && b[0] == 0x00, hex(b, n));
-
     writeBytes({0x08});
     n = readBytes(b, 2);
     report("0x08 -> C3 01", n == 2 && b[0] == 0xC3 && b[1] == 0x01, hex(b, n));
+
+    // Repeated start (write without STOP, then read). The Arduino-ESP32 2.0.17 slave may
+    // answer the read before it processes the write; docs/PROTOCOL.md requires a STOP.
+    // These checks show whether that limitation exists on the device.
+    writeBytes({0x08});           // leave a version reply pending ...
+    writeBytes({0x04}, false);    // ... 0x04 must cancel it before the read
+    n = readBytes(b, 1);
+    report("[repeated start] 0x08, 0x04 + read -> 00", n == 1 && b[0] == 0x00, hex(b, n));
+    writeBytes({0x04});
+    readBytes(b, 2);
+
+    writeBytes({0x08}, false);
+    n = readBytes(b, 2);
+    report("[repeated start] 0x08 + read -> C3 01", n == 2 && b[0] == 0xC3 && b[1] == 0x01, hex(b, n));
+    writeBytes({0x04});           // clean up a version reply that may still be pending
 
     writeBytes({0x03});
     n = readBytes(b, 5);

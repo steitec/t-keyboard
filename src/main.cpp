@@ -40,7 +40,10 @@ void setup() {
 
 void loop() {
     const uint32_t now = millis();
-    if (now - lastScanMs < kScanIntervalMs) return;
+    if (now - lastScanMs < kScanIntervalMs) {
+        delay(1);  // let the idle task sleep the CPU instead of spinning
+        return;
+    }
     lastScanMs = now;
 
     kb::MatrixState raw;

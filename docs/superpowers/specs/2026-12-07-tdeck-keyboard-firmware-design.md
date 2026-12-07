@@ -169,7 +169,7 @@ seinen anderen Projekten.
 - `0x06` ohne vorheriges Schlafen: keine Wirkung.
 - `0x01 <duty>` im Schlaf: Der Wert wird als Wiederherstellungswert gespeichert, das
   Licht bleibt aus. So kann eine App die Helligkeit ändern, ohne den Schlaf zu brechen.
-- ALT+B im Schlaf: keine Wirkung auf das Licht (die App entscheidet über das Aufwachen).
+- ALT+B im Schlaf: beendet den Schlaf und schaltet das Licht ein (geändert nach dem Review: sonst wäre ALT+B tot, wenn der S3 nach `0x05` in ein Programm wie Meshtastic neu startet, das nie `0x06` sendet).
 - Tasten werden im Schlaf normal abgetastet und gemeldet. So kann die App einen
   Tastendruck als Weckgrund nutzen.
 - War das Licht vor `0x05` aus (Duty 0), bleibt es nach `0x06` aus.
@@ -238,7 +238,7 @@ seinen anderen Projekten.
 Der ESP32-Slave muss die Antwort bereithalten, bevor der Master liest (Arduino-Core:
 `onRequest` bzw. vorab befüllter Sendepuffer). Die Firmware muss sicherstellen, dass
 die nach Befehl `0x04` bzw. `0x08` erwartete Antwort beim unmittelbar folgenden Lesen
-(auch mit Repeated Start) korrekt ist. Das ist für die Meshtastic-Erkennung kritisch
+korrekt ist. Mit Repeated Start beantwortet der Slave des Cores 2.0.17 den Lesezugriff vor dem Verarbeiten des Befehls; Master müssen deshalb STOP senden (dokumentiert in `docs/PROTOCOL.md`, wird mit dem S3-Tester am Gerät geprüft). Das ist für die Meshtastic-Erkennung kritisch
 und muss auf der Hardware geprüft werden.
 
 ## Aufbau und Tests

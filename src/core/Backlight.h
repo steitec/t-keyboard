@@ -8,7 +8,7 @@ class Backlight {
 public:
     void setDuty(uint8_t duty);      // 0x01
     void setAltBDuty(uint8_t duty);  // 0x02, only accepted if > 30
-    void toggleAltB();               // ALT+B
+    void toggleAltB();               // ALT+B (also ends sleep and lights up)
     void sleep();                    // 0x05
     void wake();                     // 0x06
     uint8_t output() const { return output_; }  // current PWM value

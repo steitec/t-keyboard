@@ -72,6 +72,7 @@ void Protocol::setMode(Mode m) {
     mode_ = m;
     queue_.clear();
     overflowMarked_ = false;
+    versionPending_ = false;  // a stale version reply must not answer the 0x04 handshake
     if (m != Mode::Event) return;
     for (int c = 0; c < kCols; ++c) {
         for (int r = 0; r < kRows; ++r) {

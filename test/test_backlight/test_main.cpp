@@ -76,15 +76,26 @@ static void test_set_duty_while_asleep() {
     TEST_ASSERT_EQUAL_UINT8(60, b.output());
 }
 
-static void test_alt_b_while_asleep_noop() {
+// ALT+B is the user's explicit backlight key: it ends sleep (e.g. a sleeping app was
+// replaced by one that never sends 0x06).
+static void test_alt_b_while_asleep_wakes_and_lights() {
     Backlight b;
     b.setDuty(150);
     b.sleep();
     b.toggleAltB();
-    TEST_ASSERT_EQUAL_UINT8(0, b.output());
-    b.wake();
+    TEST_ASSERT_FALSE(b.asleep());
     TEST_ASSERT_EQUAL_UINT8(150, b.output());
 }
+
+static void test_alt_b_while_asleep_light_was_off() {
+    Backlight b;
+    b.sleep();
+    b.toggleAltB();
+    TEST_ASSERT_FALSE(b.asleep());
+    TEST_ASSERT_EQUAL_UINT8(127, b.output());
+}
+
+
 
 static void test_sleep_when_off_stays_off() {
     Backlight b;
@@ -111,7 +122,8 @@ int main() {
     RUN_TEST(test_double_sleep_keeps_restore);
     RUN_TEST(test_wake_without_sleep_noop);
     RUN_TEST(test_set_duty_while_asleep);
-    RUN_TEST(test_alt_b_while_asleep_noop);
+    RUN_TEST(test_alt_b_while_asleep_wakes_and_lights);
+    RUN_TEST(test_alt_b_while_asleep_light_was_off);
     RUN_TEST(test_sleep_when_off_stays_off);
     RUN_TEST(test_alt_b_after_wake);
     return UNITY_END();

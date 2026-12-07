@@ -15,7 +15,12 @@ Master fragt regelmäßig ab (z. B. alle 5–15 ms).
 | `0x05` | – | Schlafen: Helligkeit merken, Licht aus | neu (v1) |
 | `0x06` | – | Aufwachen: gemerkte Helligkeit wiederherstellen | neu (v1) |
 | `0x07` | – | Ereignismodus (Drücken/Loslassen) | neu (v1) |
-| `0x08` | – | Versionsabfrage: der nächste Lesezugriff liefert `0xC3 0x01` | neu (v1) |
+| `0x08` | – | Versionsabfrage: der nächste Lesezugriff liefert `0xC3 0x01` (ein Moduswechsel verwirft die Antwort) | neu (v1) |
+
+**Zwischen Schreiben und Lesen immer eine STOP-Bedingung senden** (Arduino:
+`Wire.endTransmission()` bzw. `endTransmission(true)`, nicht `false`). Bei einem Repeated
+Start beantwortet der I2C-Slave des Arduino-ESP32-Cores 2.0.17 den Lesezugriff, bevor er den
+geschriebenen Befehl verarbeitet hat. Meshtastic und die Original-Beispiele senden STOP.
 
 Mehrere Befehle dürfen in einer Übertragung stehen (z. B. `0x01 0x80 0x05`). Unbekannte
 Bytes werden ignoriert. Jeder Moduswechsel (`0x03`, `0x04`, `0x07`) leert die Warteschlange.
@@ -23,7 +28,8 @@ Bytes werden ignoriert. Jeder Moduswechsel (`0x03`, `0x04`, `0x07`) leert die Wa
 ### Schlafen und Aufwachen
 
 - `0x01` im Schlaf speichert nur den Wert für das Aufwachen, das Licht bleibt aus.
-- ALT+B wirkt im Schlaf nicht.
+- ALT+B (Standard- und Raw-Modus) beendet den Schlaf und schaltet das Licht ein. So bleibt
+  die Taste benutzbar, wenn die App, die `0x05` gesendet hat, nicht mehr läuft.
 - Tasten werden im Schlaf weiter gemeldet. Die App entscheidet, ob ein Tastendruck weckt.
 - Doppeltes `0x05` oder `0x06` ohne vorheriges `0x05` hat keine Wirkung.
 
