@@ -1,20 +1,21 @@
 # Changelog
 
-Änderungen von T-Keyboard, der Firmware für den Tastatur-Controller (ESP32-C3) des LilyGO T-Deck.
-Releases sind Git-Tags `vMAJOR.MINOR.PATCH`. Die Protokollversion (Antwort auf `0x08`) steigt nur,
-wenn sich das I2C-Protokoll ändert.
+Changes of T-Keyboard, the firmware for the keyboard controller (ESP32-C3) of the LilyGO T-Deck.
+Releases are git tags `vMAJOR.MINOR.PATCH`. The protocol version (reply to `0x08`) only goes up
+when the I2C protocol changes.
 
-## 0.1.0 – unveröffentlicht
+## 0.1.0 – unreleased
 
-Noch nicht auf dem Gerät getestet (Programmierkabel fehlt noch).
+Not yet tested on the device (the programming cable has not arrived yet).
 
-- Erste Version, abwärtskompatibel zur Original-Firmware von LilyGO (Stand Juni 2025): gleiche Zeichen,
-  Befehle `0x01`–`0x04`, Raw-Modus, ALT+B / ALT+C. Meshtastic erkennt die Tastatur wie bisher.
-- Neu: `0x05` Schlafen / `0x06` Aufwachen für die Tastaturbeleuchtung, damit Apps sie zusammen mit
-  dem Bildschirm schalten können. ALT+B beendet den Schlaf.
-- Neu: Ereignismodus `0x07` mit Drücken und Loslassen jeder Taste, auch bei mehreren gleichzeitig,
-  Überlaufmarke `0x7F`.
-- Neu: Versionsabfrage `0x08` (Antwort `0xC3 0x01`, Protokollversion 1).
-- Entprellung und Warteschlange: Beim schnellen Tippen gehen keine Zeichen mehr verloren.
-- Behoben gegenüber dem Original: `0x01` verschluckte das folgende Byte.
-- S3-Testprogramm (`tools/s3-tester/`) und Protokollbeschreibung (`docs/PROTOCOL.md`).
+- First version, backward compatible with LilyGO's original firmware (as of June 2025): same
+  characters, commands `0x01`–`0x04`, raw mode, ALT+B / ALT+C. Meshtastic detects the keyboard
+  as before.
+- New: `0x05` sleep / `0x06` wake for the keyboard backlight, so apps can switch it together
+  with the screen. ALT+B ends the sleep.
+- New: event mode `0x07` with press and release of every key, also several at once, overflow
+  marker `0x7F`.
+- New: version query `0x08` (reply `0xC3 0x01`, protocol version 1).
+- Debouncing and a queue: no characters are lost when typing fast.
+- Fixed compared with the original: `0x01` swallowed the following byte.
+- S3 test program (`tools/s3-tester/`) and protocol description (`docs/PROTOCOL.md`).

@@ -4,91 +4,90 @@
 [![Hardware](https://img.shields.io/badge/hardware-LilyGO%20T--Deck-blue)](https://lilygo.cc/products/t-deck)
 [![ESP32-C3](https://img.shields.io/badge/chip-ESP32--C3-orange)](https://www.espressif.com/en/products/socs/esp32-c3)
 [![PlatformIO](https://img.shields.io/badge/build-PlatformIO-ff7f00)](https://platformio.org)
-[![Status](https://img.shields.io/badge/status-noch%20nicht%20am%20Ger%C3%A4t%20getestet-yellow)](CHANGELOG.md)
+[![Status](https://img.shields.io/badge/status-not%20yet%20tested%20on%20device-yellow)](CHANGELOG.md)
 [![Wiki](https://img.shields.io/badge/docs-wiki-informational)](https://github.com/steitec/t-keyboard/wiki)
 
-Abwärtskompatible Firmware für den ESP32-C3, der die Tastatur des LilyGO T-Deck steuert.
-Für Meshtastic und andere Programme verhält sie sich wie die Original-Firmware von LilyGO.
-Zusätzlich bietet sie:
+Backward-compatible firmware for the ESP32-C3 that drives the keyboard of the LilyGO T-Deck.
+For Meshtastic and other programs it behaves like LilyGO's original firmware. On top of that
+it offers:
 
-- **Schlafen/Aufwachen** der Tastaturbeleuchtung (`0x05`/`0x06`), damit Apps sie zusammen
-  mit dem Bildschirm aus- und einschalten können,
-- einen **Ereignismodus** (`0x07`) mit Drücken und Loslassen jeder Taste, auch bei
-  mehreren gleichzeitig,
-- eine **Versionsabfrage** (`0x08`),
-- Entprellung und eine Warteschlange, damit beim schnellen Tippen nichts verloren geht.
+- **sleep/wake** for the keyboard backlight (`0x05`/`0x06`), so apps can switch it off and on
+  together with the screen,
+- an **event mode** (`0x07`) with press and release of every key, also several at once,
+- a **version query** (`0x08`),
+- debouncing and a queue, so nothing is lost when typing fast.
 
-Protokoll für App-Entwickler: [docs/PROTOCOL.md](docs/PROTOCOL.md). Änderungen: [CHANGELOG.md](CHANGELOG.md).
-Anleitungen im [Wiki](https://github.com/steitec/t-keyboard/wiki).
+Protocol for app developers: [docs/PROTOCOL.md](docs/PROTOCOL.md). Changes: [CHANGELOG.md](CHANGELOG.md).
+Guides in the [wiki](https://github.com/steitec/t-keyboard/wiki).
 
-## Bauen und Testen
+## Build and test
 
 ```
-pio test -e native     # gesamte Logik, ohne Hardware
-pio run -e c3          # Firmware für den ESP32-C3 -> .pio/build/c3/firmware.bin
+pio test -e native     # all logic, no hardware
+pio run -e c3          # firmware for the ESP32-C3 -> .pio/build/c3/firmware.bin
 ```
 
-## Verkabelung (USB-TTL-Adapter, z. B. CP2102)
+## Wiring (USB-TTL adapter, e.g. CP2102)
 
-Die USB-Pins des C3 (GPIO18/19) sind Tastenzeilen, daher wird seriell geflasht:
+The C3's USB pins (GPIO18/19) are keyboard rows, so it is flashed over serial:
 
-| Adapter | Tastatur-C3 |
+| Adapter | Keyboard C3 |
 |---|---|
 | TXD | GPIO20 (RX) |
 | RXD | GPIO21 (TX) |
 | GND | GND |
-| 3V3 | 3V3 (nur wenn der T-Deck nicht eingeschaltet ist) |
+| 3V3 | 3V3 (only when the T-Deck is switched off) |
 
-**Niemals +5V an die Platine.** Der Adapter hat kein DTR/RTS, daher den Bootmodus von Hand:
-GPIO9 auf GND halten, EN kurz auf GND tippen, GPIO9 loslassen.
+**Never connect +5V to the board.** The adapter has no DTR/RTS, so enter boot mode by hand:
+hold GPIO9 to GND, briefly tap EN to GND, release GPIO9.
 
-## Original-Firmware sichern (vor dem ersten Flashen!)
+## Back up the original firmware (before the first flash!)
 
 ```
 esptool.py --chip esp32c3 --port /dev/ttyUSB0 flash_id
 esptool.py --chip esp32c3 --port /dev/ttyUSB0 read_flash 0 ALL original-backup.bin
 ```
 
-Die Sicherung nicht ins Repo legen.
+Do not put the backup into the repository.
 
-## Flashen
+## Flash
 
 ```
 pio run -e c3 -t upload --upload-port /dev/ttyUSB0
-pio device monitor -e c3 --port /dev/ttyUSB0      # Log: Start, Modus, Helligkeit
+pio device monitor -e c3 --port /dev/ttyUSB0      # log: start, mode, brightness
 ```
 
-Zurück zur Original-Firmware:
+Back to the original firmware:
 
 ```
 esptool.py --chip esp32c3 --port /dev/ttyUSB0 write_flash 0 original-backup.bin
 ```
 
-## Prüfen am Gerät
+## Testing on the device
 
-`tools/s3-tester/` ist ein kleines Programm für den T-Deck (ESP32-S3). Es prüft die
-Antworten der Tastatur bei 100 und 400 kHz, schaltet die Beleuchtung zur Sichtprüfung und
-zeigt danach je 20 s lang Ereignisse und Zeichen. Ausgabe über die USB-Konsole (115200).
+`tools/s3-tester/` is a small program for the T-Deck (ESP32-S3). It checks the keyboard's
+answers at 100 and 400 kHz, switches the backlight for a visual check and then shows events and
+characters for 20 s each. Output on the USB console (115200).
 
 ```
 cd tools/s3-tester && pio run      # .pio/build/s3-tester/firmware.bin
 ```
 
-Installation wie die anderen Apps, z. B. in T-Boot über **SD** → Datei → Slot, oder per
-`esptool.py --chip esp32s3 write_flash 0x1A0000 .pio/build/s3-tester/firmware.bin` (Slot 1).
+Install it like the other apps, e.g. in T-Boot via **SD** → file → slot, or with
+`esptool.py --chip esp32s3 write_flash 0x1A0000 .pio/build/s3-tester/firmware.bin` (slot 1).
 
-## Aufbau
+## Layout
 
 ```
-src/core/   Logik ohne Hardware: Entprellung, Original-Zeichen, Beleuchtung, Protokoll
-src/hw/     Matrix-Abtastung, I2C-Slave
+src/core/   logic without hardware: debouncing, original characters, backlight, protocol
+src/hw/     matrix scanning, I2C slave
 src/main.cpp
-test/       Unity-Tests (pio test -e native)
-tools/s3-tester/   Prüfprogramm für den T-Deck
-docs/reference/    Original-Firmware von LilyGO (MIT), Maßstab für die Kompatibilität
+test/       Unity tests (pio test -e native)
+tools/s3-tester/   test program for the T-Deck
+docs/reference/    LilyGO's original firmware (MIT), the reference for compatibility
 ```
 
-## Lizenz
+## License
 
-MIT, siehe [LICENSE](LICENSE). Die Datei `docs/reference/Keyboard_ESP32C3_original.ino` steht unter MIT-Lizenz
-(© Shenzhen Xin Yuan Electronic Technology Co., Ltd).
+MIT, see [LICENSE](LICENSE). The file `docs/reference/Keyboard_ESP32C3_original.ino` is under the
+MIT license (© Shenzhen Xin Yuan Electronic Technology Co., Ltd).

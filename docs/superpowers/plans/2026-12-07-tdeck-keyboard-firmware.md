@@ -1,97 +1,93 @@
-# T-Deck Tastatur-Firmware (ESP32-C3) – Umsetzungsplan
+# T-Deck keyboard firmware (ESP32-C3) – implementation plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Eine abwärtskompatible Ersatz-Firmware für den Tastatur-ESP32-C3 des T-Deck mit
-Schlaf-/Weckbefehlen für die Beleuchtung, Ereignismodus (Drücken/Loslassen) und
-Versionsabfrage.
+**Goal:** A backward-compatible replacement firmware for the T-Deck's keyboard ESP32-C3 with
+sleep/wake commands for the backlight, an event mode (press/release) and a version query.
 
-**Architecture:** Die gesamte Logik (Entprellung, Original-Zeichenbildung,
-Beleuchtungszustand, Befehle/Antworten, Warteschlange) liegt hardwareunabhängig in
-`src/core/` und wird auf dem PC mit Unity getestet. `src/hw/` und `src/main.cpp` sind
-eine dünne Arduino-Schicht: Matrix abtasten, PWM setzen, I2C-Callbacks an den Kern
-weiterreichen. Ein S3-Testprogramm prüft das Protokoll auf dem echten Gerät.
+**Architecture:** All logic (debouncing, original character generation, backlight state,
+commands/responses, queue) lives hardware-independent in `src/core/` and is tested on the PC
+with Unity. `src/hw/` and `src/main.cpp` are a thin Arduino layer: scan the matrix, set the
+PWM, hand the I2C callbacks to the core. An S3 test program checks the protocol on the real
+device.
 
-**Tech Stack:** PlatformIO, `espressif32@6.9.0` (Arduino-Core 2.0.17, `ledcSetup`-API),
-Board `esp32-c3-devkitm-1`, C++17, Unity (`platform = native`).
+**Tech stack:** PlatformIO, `espressif32@6.9.0` (Arduino core 2.0.17, `ledcSetup` API),
+board `esp32-c3-devkitm-1`, C++17, Unity (`platform = native`).
 
 **Spec:** `docs/superpowers/specs/2026-12-07-tdeck-keyboard-firmware-design.md`
-Referenz: `docs/reference/Keyboard_ESP32C3_original.ino` (MIT, Upstream-Commit `12f12f8`)
+Reference: `docs/reference/Keyboard_ESP32C3_original.ino` (MIT, upstream commit `12f12f8`)
 
-## Global Constraints
+## Global constraints
 
-- I2C-Slave-Adresse `0x55`, SDA GPIO2, SCL GPIO10. Zeilen `{0, 3, 19, 12, 18, 6, 7}`,
-  Spalten `{1, 4, 5, 11, 13}`, Beleuchtung GPIO9 (LEDC-Kanal 0, 1000 Hz, 8 Bit).
-- Befehle `0x01`–`0x04` verhalten sich wie im Original (außer behobenem `0x01`-Fallthrough).
-  Neu: `0x05` Schlafen, `0x06` Aufwachen, `0x07` Ereignismodus, `0x08` Version
-  (Antwort `0xC3 0x01`).
-- Antwortlängen: Standardmodus 1 Byte, Raw 5 Bytes, Ereignis 1 Byte, Version 2 Bytes.
-- Ereignisbyte: `index + 1` (index = `col * 7 + row`, 0–34), Bit 7 gesetzt = losgelassen.
-  Überlaufmarke `0x7F`. `0x00` = nichts da.
-- Start: Licht aus (Duty 0), ALT+B-Standardhelligkeit 127, Standardmodus, wach.
-- Jeder Moduswechsel (`0x03`, `0x04`, `0x07`) leert die Warteschlange.
-- CPU 80 MHz wie im Original. `ARDUINO_USB_CDC_ON_BOOT=0` (GPIO18/19 sind Tastenzeilen).
-- Kein Logging in den I2C-Callbacks.
-- **Keine KI-Assistenten-Namen und keine Mitautor-Vermerke in Dateien oder Commits.** Commits nur
-  auf den Namen des Nutzers.
-- `pio` liegt unter `~/.platformio/penv/bin/pio` (nicht im PATH).
+- I2C slave address `0x55`, SDA GPIO2, SCL GPIO10. Rows `{0, 3, 19, 12, 18, 6, 7}`,
+  columns `{1, 4, 5, 11, 13}`, backlight GPIO9 (LEDC channel 0, 1000 Hz, 8 bit).
+- Commands `0x01`–`0x04` behave as in the original (except the fixed `0x01` fallthrough).
+  New: `0x05` sleep, `0x06` wake, `0x07` event mode, `0x08` version (reply `0xC3 0x01`).
+- Response lengths: standard mode 1 byte, raw 5 bytes, event 1 byte, version 2 bytes.
+- Event byte: `index + 1` (index = `col * 7 + row`, 0–34), bit 7 set = released.
+  Overflow marker `0x7F`. `0x00` = nothing.
+- Start: light off (duty 0), ALT+B default brightness 127, standard mode, awake.
+- Every mode switch (`0x03`, `0x04`, `0x07`) clears the queue.
+- CPU 80 MHz as in the original. `ARDUINO_USB_CDC_ON_BOOT=0` (GPIO18/19 are key rows).
+- No logging in the I2C callbacks.
+- **No AI assistant names and no co-author lines in files or commits.** Commits only in the
+  user's name. Everything in English.
+- `pio` lives in `~/.platformio/penv/bin/pio` (not on the PATH).
 
-## Review Focus
+## Review focus
 
-1. **Nur der S3 startet neu, die Tastatur behält Strom, ein ungelesenes Zeichen liegt
-   noch an:** Meshtastic schreibt `0x04` und muss `0x00` lesen. Test in Task 5
+1. **Only the S3 restarts, the keyboard keeps power, an unread character is pending:**
+   Meshtastic writes `0x04` and must read `0x00`. Test in task 5
    (`test_reset_via_0x04_hides_stale_char`).
-2. **Eine Taste ist beim Umschalten in den Ereignismodus schon gedrückt:** Die App bekommt
-   zuerst ein Drück-Ereignis, später das Loslassen. Test in Task 5
-   (`test_event_mode_reports_held_keys_on_entry`).
-3. **Die App holt lange keine Ereignisse ab (z. B. weil sie hängt):** Warteschlange voll,
-   genau eine `0x7F`-Marke, danach geht es normal weiter, sobald geleert wurde. Test in
-   Task 5 (`test_event_overflow_single_marker_then_recovers`).
-4. **Befehl ohne Argument oder mehrere Befehle in einer Übertragung** (`0x01` allein,
-   `0x05 0x06`, unbekannte Bytes): kein Absturz, keine Fehlinterpretation. Tests in
-   Task 5 (`test_brightness_without_argument_ignored`, `test_multiple_commands_in_one_write`,
+2. **A key is already held when switching to event mode:** the app first gets a press
+   event, later the release. Test in task 5 (`test_event_mode_reports_held_keys_on_entry`).
+3. **The app does not collect events for a long time (e.g. because it hangs):** queue
+   full, exactly one `0x7F` marker, normal operation once drained. Test in task 5
+   (`test_event_overflow_single_marker_then_recovers`).
+4. **Command without argument or several commands in one write** (`0x01` alone,
+   `0x05 0x06`, unknown bytes): no crash, no misinterpretation. Tests in task 5
+   (`test_brightness_without_argument_ignored`, `test_multiple_commands_in_one_write`,
    `test_unknown_command_ignored`).
-5. **Prellen beim Loslassen und kurze Tipp-Impulse:** Ein Tastendruck kürzer als die
-   Entprellzeit erzeugt nichts; ein prellender Kontakt erzeugt genau ein Drücken und ein
-   Loslassen. Tests in Task 2 (`test_short_glitch_ignored`, `test_bouncing_press_single_edge`).
+5. **Bounce on release and short glitches:** a press shorter than the debounce time
+   produces nothing; a bouncing contact produces exactly one press and one release. Tests
+   in task 2 (`test_short_glitch_ignored`, `test_bouncing_press_single_edge`).
 
 ---
 
-## Dateistruktur
+## File structure
 
 ```
-platformio.ini                 Umgebungen: c3 (Hardware), native (Tests)
-src/core/Matrix.h              Konstanten kCols/kRows/kKeyCount, keyIndex(), MatrixState
-src/core/RingQueue.h           Ringpuffer fester Größe (Template, header-only)
-src/core/Debouncer.h/.cpp      Entprellung je Taste
-src/core/Legacy.h/.cpp         Original-Tastentabellen und Zeichenbildung
-src/core/Backlight.h/.cpp      Beleuchtungszustand inkl. Schlaf
-src/core/Protocol.h/.cpp       Befehle, Modi, Antworten, Warteschlange
-src/hw/MatrixScanner.h/.cpp    GPIO-Abtastung
-src/hw/I2cLink.h/.cpp          Wire-Slave, Sperre um den Protocol-Kern
+platformio.ini                 environments: c3 (hardware), native (tests)
+src/core/Matrix.h              constants kCols/kRows/kKeyCount, keyIndex(), MatrixState
+src/core/RingQueue.h           fixed-size ring buffer (template, header-only)
+src/core/Debouncer.h/.cpp      per-key debouncing
+src/core/Legacy.h/.cpp         original key tables and character generation
+src/core/Backlight.h/.cpp      backlight state incl. sleep
+src/core/Protocol.h/.cpp       commands, modes, responses, queue
+src/hw/MatrixScanner.h/.cpp    GPIO scanning
+src/hw/I2cLink.h/.cpp          Wire slave, lock around the protocol core
 src/main.cpp                   setup()/loop()
-test/test_core/*.cpp           Unity-Tests (eine Datei je Modul)
-tools/s3-tester/               eigenes PlatformIO-Projekt für den T-Deck (S3)
-docs/PROTOCOL.md               Protokollbeschreibung für App-Entwickler
-README.md                      Bauen, Testen, Flashen, Sichern
+test/test_<module>/            Unity tests, one folder per module (each folder is one program)
+tools/s3-tester/               separate PlatformIO project for the T-Deck (S3)
+docs/PROTOCOL.md               protocol description for app developers
+README.md                      build, test, flash, backup
 ```
 
 ---
 
-### Task 1: Projektgerüst, Matrix-Konstanten, Ringpuffer
+### Task 1: Project skeleton, matrix constants, ring buffer
 
 **Files:**
 - Create: `platformio.ini`, `src/core/Matrix.h`, `src/core/RingQueue.h`,
-  `test/test_core/test_ring_queue.cpp`, `README.md` (Kurzfassung: Bauen/Testen)
-- Modify: `.gitignore` (bleibt wie ist, prüfen dass `.pio/` drin ist)
+  `test/test_ring_queue/test_main.cpp`, `README.md` (short: build/test)
 
 **Interfaces:**
 - Produces:
   - `namespace kb { constexpr int kCols = 5; constexpr int kRows = 7; constexpr int kKeyCount = 35; constexpr int keyIndex(int col, int row) { return col * kRows + row; } using MatrixState = uint8_t[kCols]; }`
-    (MatrixState: Bit `r` von Byte `c` = Taste (c, r) gedrückt, identisch zum Raw-Format)
+    (MatrixState: bit `r` of byte `c` = key (c, r) pressed, same as the raw format)
   - `template <size_t N> class kb::RingQueue { bool push(uint8_t); bool pop(uint8_t& out); void clear(); size_t size() const; bool empty() const; static constexpr size_t capacity(); }`
 
-- [ ] **Step 1: `platformio.ini` anlegen**
+- [ ] **Step 1: Create `platformio.ini`**
 
 ```ini
 [platformio]
@@ -116,50 +112,50 @@ build_src_filter = -<*> +<core/>
 test_build_src = yes
 ```
 
-- [ ] **Step 2: Failing Tests für RingQueue schreiben** (`test/test_core/test_ring_queue.cpp`)
+- [ ] **Step 2: Write failing tests for RingQueue**
 
 Tests: `test_fifo_order` (push 1,2,3 → pop 1,2,3), `test_full_rejects_push`
-(`RingQueue<4>`: 4× push true, 5. false, size 4), `test_pop_empty_returns_false`,
-`test_clear_empties`, `test_wraparound` (abwechselnd push/pop 10× über Kapazität 4, Reihenfolge stimmt).
+(`RingQueue<4>`: 4× push true, 5th false, size 4), `test_pop_empty_returns_false`,
+`test_clear_empties`, `test_wraparound` (alternating push/pop 10× past capacity 4, order kept).
 
-- [ ] **Step 3: Test laufen lassen** – `~/.platformio/penv/bin/pio test -e native` → FAIL (Header fehlt)
-- [ ] **Step 4: `Matrix.h` und `RingQueue.h` implementieren**
-- [ ] **Step 5: Tests grün** – `~/.platformio/penv/bin/pio test -e native` → PASS
-- [ ] **Step 6: Commit** – `git add -A && git commit -m "Projektgeruest, Matrix-Konstanten, RingQueue"`
+- [ ] **Step 3: Run tests** – `~/.platformio/penv/bin/pio test -e native` → FAIL (header missing)
+- [ ] **Step 4: Implement `Matrix.h` and `RingQueue.h`**
+- [ ] **Step 5: Tests green** – `~/.platformio/penv/bin/pio test -e native` → PASS
+- [ ] **Step 6: Commit**
 
 ---
 
-### Task 2: Entprellung
+### Task 2: Debouncing
 
-**Files:** Create `src/core/Debouncer.h`, `src/core/Debouncer.cpp`, `test/test_core/test_debouncer.cpp`
+**Files:** Create `src/core/Debouncer.h`, `src/core/Debouncer.cpp`, `test/test_debouncer/test_main.cpp`
 
 **Interfaces:**
 - Consumes: `kb::MatrixState`, `kb::kCols`, `kb::kRows`
 - Produces: `class kb::Debouncer { explicit Debouncer(uint32_t stableMs = 5); bool update(const MatrixState raw, uint32_t nowMs); const uint8_t* stable() const; }`
-  `update` gibt `true` zurück, wenn sich `stable()` geändert hat.
+  `update` returns `true` if `stable()` changed.
 
-Regel je Taste: Weicht `raw` vom stabilen Zustand ab, startet ein Kandidat mit Zeitstempel;
-bleibt der Kandidat `stableMs` lang unverändert (`now - since >= stableMs`), wird er stabil.
-Kehrt `raw` zum stabilen Wert zurück, verfällt der Kandidat.
+Rule per key: if `raw` differs from the stable state, a candidate starts with a timestamp;
+if the candidate stays unchanged for `stableMs` (`now - since >= stableMs`), it becomes
+stable. If `raw` returns to the stable value, the candidate is dropped.
 
-- [ ] **Step 1: Failing Tests**
-  - `test_initially_all_released`: `stable()[c] == 0` für alle c.
-  - `test_press_accepted_after_stable_time`: raw (2,5) gedrückt bei t=0..4 → nicht stabil; bei t=5 → `update` true, `stable()[2] == 1<<5`.
-  - `test_short_glitch_ignored`: gedrückt t=0..2, losgelassen ab t=3, weiter bis t=20 → `stable()[2] == 0`, `update` nie true.
-  - `test_bouncing_press_single_edge`: Folge t=0:1, 1:0, 2:1, 3:0, 4:1, dann 1 bis t=20 → genau ein `update`-true, danach gedrückt.
-  - `test_release_debounced`: wie Drücken, nur umgekehrt.
-  - `test_independent_keys`: zwei Tasten in verschiedenen Spalten mit versetzten Zeiten werden unabhängig stabil.
-  - `test_millis_wraparound`: Start bei `0xFFFFFFFE`, Drücken stabil nach 5 ms (unsigned Differenz).
-- [ ] **Step 2: FAIL prüfen** – `pio test -e native -f test_core`
-- [ ] **Step 3: Implementieren**
-- [ ] **Step 4: PASS prüfen**
-- [ ] **Step 5: Commit** – `"Entprellung je Taste"`
+- [ ] **Step 1: Failing tests**
+  - `test_initially_all_released`: `stable()[c] == 0` for all c.
+  - `test_press_accepted_after_stable_time`: raw (2,5) pressed at t=0..4 → not stable; at t=5 → `update` true, `stable()[2] == 1<<5`.
+  - `test_short_glitch_ignored`: pressed t=0..2, released from t=3 until t=20 → `stable()[2] == 0`, `update` never true.
+  - `test_bouncing_press_single_edge`: sequence t=0:1, 1:0, 2:1, 3:0, 4:1, then 1 until t=20 → exactly one `update` true, pressed afterwards.
+  - `test_release_debounced`: like pressing, the other way round.
+  - `test_independent_keys`: two keys in different columns with offset times become stable independently.
+  - `test_millis_wraparound`: start at `0xFFFFFFFE`, press stable after 5 ms (unsigned difference).
+- [ ] **Step 2: Check FAIL**
+- [ ] **Step 3: Implement**
+- [ ] **Step 4: Check PASS**
+- [ ] **Step 5: Commit**
 
 ---
 
-### Task 3: Original-Zeichenbildung (Standardmodus)
+### Task 3: Original character generation (standard mode)
 
-**Files:** Create `src/core/Legacy.h`, `src/core/Legacy.cpp`, `test/test_core/test_legacy.cpp`
+**Files:** Create `src/core/Legacy.h`, `src/core/Legacy.cpp`, `test/test_legacy/test_main.cpp`
 
 **Interfaces:**
 - Consumes: `kb::MatrixState`, `kb::keyIndex`
@@ -170,50 +166,47 @@ Kehrt `raw` zum stabilen Wert zurück, verfällt der Kandidat.
   LegacyResult translateLegacy(const MatrixState prev, const MatrixState now);
   }
   ```
-  `prev`/`now` sind entprellte Zustände; Druckflanke = in `now` gesetzt, in `prev` nicht.
+  `prev`/`now` are debounced states; press edge = set in `now`, not in `prev`.
 
-Tabellen `keyboard[col][row]` und `keyboard_symbol[col][row]` 1:1 aus
-`docs/reference/Keyboard_ESP32C3_original.ino` (Zeilen 126–204), `NULL` → 0.
+Tables `keyboard[col][row]` and `keyboard_symbol[col][row]` 1:1 from
+`docs/reference/Keyboard_ESP32C3_original.ino` (lines 126–204), `NULL` → 0.
 
-Regeln (aus `printMatrix()` und `loop()` des Originals):
-1. Druckflanken in Reihenfolge **Zeile außen, Spalte innen**. Eine Taste ist „druckbar“, wenn
-   `keyboard` **oder** `keyboard_symbol` ≠ 0.
-2. Zeichen = `keyboard_symbol` wenn SYM (0,2) gehalten, sonst `keyboard`. Ist LSHIFT (1,6)
-   oder RSHIFT (2,3) gehalten: `(uint8_t)(zeichen - 32)` (auch bei 0 → `0xE0`).
-3. Danach in dieser Reihenfolge: Druckflanke ENTER (3,3) → `0x0D`; BACKSPACE (4,3) → `0x08`.
-4. ALT (0,4) gehalten + Druckflanke B (3,4): `toggleBacklight = true`, alle Zeichen dieses
-   Durchgangs verwerfen (`count = 0`).
-5. ALT gehalten + Druckflanke C (2,5): das von Taste (2,5) erzeugte Zeichen entfernen, `0x0C` anhängen.
-6. Zeichen mit Wert `0x00` werden nicht ausgegeben (im Original nicht von „nichts“ unterscheidbar).
+Rules (from the original's `printMatrix()` and `loop()`):
+1. Press edges in order **row outer, column inner**. A key is "printable" if `keyboard`
+   **or** `keyboard_symbol` ≠ 0.
+2. Character = `keyboard_symbol` if SYM (0,2) is held, else `keyboard`. If LSHIFT (1,6) or
+   RSHIFT (2,3) is held: `(uint8_t)(char - 32)` (also for 0 → `0xE0`).
+3. Then, in this order: press edge ENTER (3,3) → `0x0D`; BACKSPACE (4,3) → `0x08`.
+4. ALT (0,4) held + press edge B (3,4): `toggleBacklight = true`, drop all characters of
+   this scan (`count = 0`).
+5. ALT held + press edge C (2,5): remove the character produced by key (2,5), append `0x0C`.
+6. Characters with value `0x00` are not emitted (in the original indistinguishable from "nothing").
 
-- [ ] **Step 1: Failing Tests** (Hilfsfunktion `press(state, col, row)`)
-  - `test_plain_letters`: q (0,0) → `'q'`; k (4,6) → `'k'`; Leertaste (0,5) → `' '`.
-  - `test_shift_uppercase`: LSHIFT gehalten + a (0,3) → `'A'`; RSHIFT + a → `'A'`.
-  - `test_shift_space_gives_nothing`: Shift + Leertaste → `count == 0` (' ' − 32 = 0).
-  - `test_symbol_layer`: SYM + w (0,1) → `'1'`; SYM + Mic (0,6) → `'0'`.
+- [ ] **Step 1: Failing tests** (helper `press(state, col, row)`)
+  - `test_plain_letters`: q (0,0) → `'q'`; k (4,6) → `'k'`; space (0,5) → `' '`.
+  - `test_shift_uppercase`: LSHIFT held + a (0,3) → `'A'`; RSHIFT + a → `'A'`.
+  - `test_shift_space_gives_nothing`: Shift + space → `count == 0` (' ' − 32 = 0).
+  - `test_symbol_layer`: SYM + w (0,1) → `'1'`; SYM + mic (0,6) → `'0'`.
   - `test_shift_on_symbol_quirk`: Shift + SYM + w → `'1' - 32` = `0x11`.
-  - `test_symbol_null_entry`: SYM + a (0,3) → `'*'`; SYM + Leertaste (0,5) (Symbol NULL) → `count == 0`; SYM + Shift + Leertaste → `{0xE0}`.
-  - `test_mic_without_sym_gives_nothing`: Mic (0,6) allein → `count == 0`.
+  - `test_symbol_null_entry`: SYM + a (0,3) → `'*'`; SYM + space (0,5) (symbol NULL) → `count == 0`; SYM + Shift + space → `{0xE0}`.
+  - `test_mic_without_sym_gives_nothing`: mic (0,6) alone → `count == 0`.
   - `test_enter_backspace`: ENTER → `0x0D`; BACKSPACE → `0x08`; Shift + ENTER → `0x0D`.
-  - `test_alt_b_toggles_without_char`: ALT gehalten, Druckflanke B → `toggleBacklight`, `count == 0`.
-  - `test_alt_c_gives_0x0c`: ALT gehalten, Druckflanke C → genau `{0x0C}`.
+  - `test_alt_b_toggles_without_char`: ALT held, press edge B → `toggleBacklight`, `count == 0`.
+  - `test_alt_c_gives_0x0c`: ALT held, press edge C → exactly `{0x0C}`.
   - `test_alt_other_letter_passes`: ALT + x → `'x'`.
-  - `test_only_edges`: Taste in prev und now gedrückt → keine Zeichen.
-  - `test_order_row_major`: gleichzeitige Flanken p (1,3) und q (0,0) → `{'q','p'}` (Zeile 0 vor Zeile 3).
-  - `test_modifiers_alone_silent`: SYM, ALT, Shift allein → `count == 0`.
-- [ ] **Step 2: FAIL prüfen**
-- [ ] **Step 3: Implementieren**
-- [ ] **Step 4: PASS prüfen**
-- [ ] **Step 5: Commit** – `"Original-Zeichenbildung (Standardmodus)"`
-
-Hinweis: Die erwarteten Werte in `test_symbol_null_entry` gegen die Tabelle im
-Referenzcode prüfen; bei Abweichung gilt der Referenzcode.
+  - `test_only_edges`: key pressed in prev and now → no characters.
+  - `test_order_row_major`: simultaneous edges p (1,3) and q (0,0) → `{'q','p'}` (row 0 before row 3).
+  - `test_modifiers_alone_silent`: SYM, ALT, Shift alone → `count == 0`.
+- [ ] **Step 2: Check FAIL**
+- [ ] **Step 3: Implement**
+- [ ] **Step 4: Check PASS**
+- [ ] **Step 5: Commit**
 
 ---
 
-### Task 4: Beleuchtungszustand mit Schlaf
+### Task 4: Backlight state with sleep
 
-**Files:** Create `src/core/Backlight.h`, `src/core/Backlight.cpp`, `test/test_core/test_backlight.cpp`
+**Files:** Create `src/core/Backlight.h`, `src/core/Backlight.cpp`, `test/test_backlight/test_main.cpp`
 
 **Interfaces:**
 - Produces:
@@ -221,41 +214,42 @@ Referenzcode prüfen; bei Abweichung gilt der Referenzcode.
   class kb::Backlight {
    public:
     void setDuty(uint8_t duty);      // 0x01
-    void setAltBDuty(uint8_t duty);  // 0x02, nur > 30
+    void setAltBDuty(uint8_t duty);  // 0x02, only > 30
     void toggleAltB();               // ALT+B
     void sleep();                    // 0x05
     void wake();                     // 0x06
-    uint8_t output() const;          // aktueller PWM-Wert
+    uint8_t output() const;          // current PWM value
     bool asleep() const;
   };
   ```
 
-Zustand wie Original: `duty_ = 0`, `altBDuty_ = 127`, `on_ = false`, `output_ = 0`;
-dazu `asleep_`, `restore_`.
+State as in the original: `duty_ = 0`, `altBDuty_ = 127`, `on_ = false`, `output_ = 0`;
+plus `asleep_`, `restore_`.
 
-- [ ] **Step 1: Failing Tests**
+- [ ] **Step 1: Failing tests**
   - `test_boot_state`: `output() == 0`, `!asleep()`.
   - `test_set_duty`: `setDuty(200)` → 200; `setDuty(0)` → 0.
-  - `test_alt_b_from_boot_uses_default`: `toggleAltB()` → 127; nochmal → 0.
+  - `test_alt_b_from_boot_uses_default`: `toggleAltB()` → 127; again → 0.
   - `test_alt_b_uses_user_duty`: `setDuty(80)`, `toggleAltB()` → 0, `toggleAltB()` → 80.
-  - `test_alt_b_duty_threshold`: `setAltBDuty(30)` ignoriert; `setAltBDuty(31)` → Toggle aus Boot = 31.
+  - `test_alt_b_duty_threshold`: `setAltBDuty(30)` ignored; `setAltBDuty(31)` → toggle from boot = 31.
   - `test_sleep_wake_restores`: `setDuty(150)`, `sleep()` → 0, `asleep()`; `wake()` → 150.
   - `test_double_sleep_keeps_restore`: `setDuty(150)`, `sleep()`, `sleep()`, `wake()` → 150.
   - `test_wake_without_sleep_noop`: `setDuty(90)`, `wake()` → 90.
   - `test_set_duty_while_asleep`: `setDuty(150)`, `sleep()`, `setDuty(60)` → output 0; `wake()` → 60.
   - `test_alt_b_while_asleep_noop`: `setDuty(150)`, `sleep()`, `toggleAltB()` → 0; `wake()` → 150.
-  - `test_sleep_when_off_stays_off`: Boot, `sleep()`, `wake()` → 0.
+    (Changed after the final review: ALT+B now ends sleep and lights up – see the spec.)
+  - `test_sleep_when_off_stays_off`: boot, `sleep()`, `wake()` → 0.
   - `test_alt_b_after_wake`: `setDuty(150)`, `sleep()`, `wake()`, `toggleAltB()` → 0.
-- [ ] **Step 2: FAIL prüfen**
-- [ ] **Step 3: Implementieren**
-- [ ] **Step 4: PASS prüfen**
-- [ ] **Step 5: Commit** – `"Beleuchtungszustand mit Schlaf/Aufwachen"`
+- [ ] **Step 2: Check FAIL**
+- [ ] **Step 3: Implement**
+- [ ] **Step 4: Check PASS**
+- [ ] **Step 5: Commit**
 
 ---
 
-### Task 5: Protokoll-Kern (Befehle, Modi, Antworten)
+### Task 5: Protocol core (commands, modes, responses)
 
-**Files:** Create `src/core/Protocol.h`, `src/core/Protocol.cpp`, `test/test_core/test_protocol.cpp`
+**Files:** Create `src/core/Protocol.h`, `src/core/Protocol.cpp`, `test/test_protocol/test_main.cpp`
 
 **Interfaces:**
 - Consumes: `RingQueue<32>`, `translateLegacy`, `Backlight`, `MatrixState`, `keyIndex`
@@ -267,61 +261,60 @@ dazu `asleep_`, `restore_`.
   constexpr size_t kMaxResponse = 5;
   class Protocol {
    public:
-    void onReceive(const uint8_t* data, size_t len);   // I2C-Schreibzugriff
-    size_t onRequest(uint8_t* out);                   // füllt out (Kapazität kMaxResponse), gibt Länge zurück
-    void onScan(const MatrixState stable);            // nach jeder Änderung des entprellten Zustands
+    void onReceive(const uint8_t* data, size_t len);   // I2C write
+    size_t onRequest(uint8_t* out);                   // fills out (capacity kMaxResponse), returns length
+    void onScan(const MatrixState stable);            // after every change of the debounced state
     Mode mode() const;
     const Backlight& backlight() const;
   };
   }
   ```
 
-Verhalten:
-- `onReceive`: Bytes der Reihe nach als Befehle. `0x01 d` → `setDuty`; `0x02 d` → `setAltBDuty`
-  (fehlt `d`: Befehl ignorieren, Ende). `0x03`/`0x04`/`0x07` → Modus setzen + Warteschlange
-  leeren; `0x07` reiht zusätzlich Drück-Ereignisse aller in `stable` gehaltenen Tasten ein
-  (aufsteigender Index). `0x05`/`0x06` → `sleep`/`wake`. `0x08` → Versionsantwort vormerken.
-  Unbekannte Bytes überspringen.
-- `onRequest`: Versionsantwort vorgemerkt → `0xC3 0x01` (2 Bytes), Vormerkung löschen,
-  Warteschlange unberührt. Sonst Key: 1 Byte (pop oder 0); Raw: 5 Bytes = letzter `stable`;
-  Event: 1 Byte (pop oder 0).
-- `onScan`: vergleicht mit dem zuletzt übergebenen Zustand.
-  Key: `translateLegacy` → Zeichen einreihen (voll: verwerfen), `toggleBacklight` → `toggleAltB()`.
-  Raw: nur ALT+B (über `translateLegacy(...).toggleBacklight`), keine Zeichen.
-  Event: erst alle Loslass-Ereignisse, dann alle Drück-Ereignisse, je aufsteigender Index.
-  Einreihen bei `size() >= 31`: falls noch keine Marke seit dem letzten Leerwerden →
-  `0x7F` einreihen; Ereignis verwerfen. Die Marke ist wieder möglich, sobald die Warteschlange leer war.
+Behaviour:
+- `onReceive`: bytes in order as commands. `0x01 d` → `setDuty`; `0x02 d` → `setAltBDuty`
+  (if `d` is missing: ignore the command, stop). `0x03`/`0x04`/`0x07` → set mode + clear the
+  queue; `0x07` also queues press events for all keys held in `stable` (ascending index).
+  `0x05`/`0x06` → `sleep`/`wake`. `0x08` → mark a version reply as pending. Skip unknown bytes.
+- `onRequest`: version reply pending → `0xC3 0x01` (2 bytes), clear the mark, queue
+  untouched. Otherwise Key: 1 byte (pop or 0); Raw: 5 bytes = last `stable`;
+  Event: 1 byte (pop or 0).
+- `onScan`: compares with the previously passed state.
+  Key: `translateLegacy` → queue the characters (full: drop), `toggleBacklight` → `toggleAltB()`.
+  Raw: only ALT+B (via `translateLegacy(...).toggleBacklight`), no characters.
+  Event: first all release events, then all press events, each by ascending index.
+  Queueing when `size() >= 31`: if there was no marker since the queue was last empty →
+  queue `0x7F`; drop the event. A marker is possible again once the queue has been empty.
 
-- [ ] **Step 1: Failing Tests** (Hilfen: `send({...})`, `read()` → Vektor)
-  - `test_boot_read_is_zero`: Boot, `read()` == `{0x00}`.
+- [ ] **Step 1: Failing tests** (helpers: `send({...})`, `read()` → vector)
+  - `test_boot_read_is_zero`: boot, `read()` == `{0x00}`.
   - `test_meshtastic_probe`: `send({0x04})`, `read()` == `{0x00}`.
-  - `test_reset_via_0x04_hides_stale_char`: Taste q erzeugen (onScan), `send({0x04})`, `read()` == `{0x00}`.
-  - `test_chars_queued_not_lost`: zwei Scans mit q dann w ohne Lesen → `read()` `'q'`, dann `'w'`, dann `0`.
-  - `test_raw_mode_five_bytes`: `send({0x03})`, Scan mit (2,5) und (0,0) → `{0x01, 0, 0x20, 0, 0}`.
-  - `test_raw_mode_no_chars_after_return`: `0x03`, Taste q, `0x04` → `read()` `{0x00}`.
+  - `test_reset_via_0x04_hides_stale_char`: produce key q (onScan), `send({0x04})`, `read()` == `{0x00}`.
+  - `test_chars_queued_not_lost`: two scans with q then w without reading → `read()` `'q'`, then `'w'`, then `0`.
+  - `test_raw_mode_five_bytes`: `send({0x03})`, scan with (2,5) and (0,0) → `{0x01, 0, 0x20, 0, 0}`.
+  - `test_raw_mode_no_chars_after_return`: `0x03`, key q, `0x04` → `read()` `{0x00}`.
   - `test_alt_b_in_raw_mode_toggles`: `0x03`, ALT+B → `backlight().output() == 127`.
-  - `test_brightness_cmd_no_fallthrough`: `send({0x01, 100, 0x05})` → Licht 0, `asleep()`; danach `send({0x06})` → 100.
+  - `test_brightness_cmd_no_fallthrough`: `send({0x01, 100, 0x05})` → light 0, `asleep()`; then `send({0x06})` → 100.
   - `test_brightness_without_argument_ignored`: `send({0x01})` → `output() == 0`.
   - `test_alt_b_duty_cmd`: `send({0x02, 50})`, ALT+B → 50.
   - `test_multiple_commands_in_one_write`: `send({0x01, 90, 0x05, 0x06})` → 90, `!asleep()`.
-  - `test_unknown_command_ignored`: `send({0x42, 0x04})` → Modus Key, kein Absturz.
-  - `test_version_response`: `send({0x08})`, `read()` == `{0xC3, 0x01}`, danach `{0x00}`.
-  - `test_version_keeps_pending_char`: Taste q, `send({0x08})`, `read()` `{0xC3,0x01}`, `read()` `{'q'}`.
-  - `test_event_press_release`: `send({0x07})`, Scan a (0,3) gedrückt → `read()` `{0x04}`; losgelassen → `{0x84}`.
-  - `test_event_simultaneous`: Scan mit q (0,0) und k (4,6) → `{0x01}` und `{0x23}`.
-  - `test_event_mode_reports_held_keys_on_entry`: Scan mit SHIFT (1,6) gehalten im Key-Modus, `send({0x07})` → `read()` `{0x0E}`.
-  - `test_event_mode_no_alt_shortcuts`: Event-Modus, ALT+B → Licht unverändert, Ereignisse für ALT und B kommen.
-  - `test_event_overflow_single_marker_then_recovers`: 40 Drück/Loslass-Scans ohne Lesen → 31 Ereignisse + `0x7F`, kein zweites `0x7F`; alles lesen bis `0x00`; neuer Tastendruck → normales Ereignis.
-  - `test_sleep_keeps_reporting_keys`: `send({0x01,100,0x05})`, Taste q → `read()` `{'q'}`, Licht bleibt 0.
-  - `test_mode_switch_clears_queue`: Event-Modus, Taste, `send({0x07})` erneut ohne gehaltene Taste → `read()` `{0x00}`.
-- [ ] **Step 2: FAIL prüfen**
-- [ ] **Step 3: Implementieren**
-- [ ] **Step 4: PASS prüfen** – alle Tests in `test_core` grün
-- [ ] **Step 5: Commit** – `"Protokoll-Kern: Befehle, Modi, Ereignisse, Version"`
+  - `test_unknown_command_ignored`: `send({0x42, 0x04})` → mode Key, no crash.
+  - `test_version_response`: `send({0x08})`, `read()` == `{0xC3, 0x01}`, then `{0x00}`.
+  - `test_version_keeps_pending_char`: key q, `send({0x08})`, `read()` `{0xC3,0x01}`, `read()` `{'q'}`.
+  - `test_event_press_release`: `send({0x07})`, scan a (0,3) pressed → `read()` `{0x04}`; released → `{0x84}`.
+  - `test_event_simultaneous`: scan with q (0,0) and k (4,6) → `{0x01}` and `{0x23}`.
+  - `test_event_mode_reports_held_keys_on_entry`: scan with SHIFT (1,6) held in key mode, `send({0x07})` → `read()` `{0x0E}`.
+  - `test_event_mode_no_alt_shortcuts`: event mode, ALT+B → light unchanged, events for ALT and B arrive.
+  - `test_event_overflow_single_marker_then_recovers`: 40 press/release scans without reading → 31 events + `0x7F`, no second `0x7F`; read everything until `0x00`; new key press → normal event.
+  - `test_sleep_keeps_reporting_keys`: `send({0x01,100,0x05})`, key q → `read()` `{'q'}`, light stays 0.
+  - `test_mode_switch_clears_queue`: event mode, key, `send({0x07})` again with no key held → `read()` `{0x00}`.
+- [ ] **Step 2: Check FAIL**
+- [ ] **Step 3: Implement**
+- [ ] **Step 4: Check PASS** – all tests green
+- [ ] **Step 5: Commit**
 
 ---
 
-### Task 6: Hardware-Schicht und Firmware-Build
+### Task 6: Hardware layer and firmware build
 
 **Files:** Create `src/hw/MatrixScanner.h/.cpp`, `src/hw/I2cLink.h/.cpp`, `src/main.cpp`
 
@@ -330,79 +323,79 @@ Verhalten:
 - Produces:
   - `class hw::MatrixScanner { void begin(); void scan(kb::MatrixState out); }`
   - `class hw::I2cLink { void begin(kb::Protocol& p); template<class F> void withLock(F f); }`
-    (`portMUX_TYPE` + `portENTER_CRITICAL`/`portEXIT_CRITICAL` um jeden Zugriff auf `Protocol`,
-    in Callbacks und in `loop()`)
+    (`portMUX_TYPE` + `portENTER_CRITICAL`/`portEXIT_CRITICAL` around every access to
+    `Protocol`, in the callbacks and in `loop()`)
 
-Vorgaben:
-- `MatrixScanner::scan`: alle Zeilen dauerhaft `INPUT_PULLUP`, Spalten `INPUT`; je Spalte
-  `OUTPUT`/`LOW`, kurz warten (`delayMicroseconds`, Startwert 20 µs, Builder passt an), alle
-  Zeilen lesen, Spalte zurück auf `INPUT`. Ziel: ganzer Durchgang ≤ 5 ms (eher < 1 ms).
-- `I2cLink::begin`: `Wire.onReceive`/`Wire.onRequest` registrieren, dann
-  `Wire.begin((uint8_t)0x55, 2, 10, 100000UL)`. `onReceive(int len)`: bis zu 16 Bytes per
-  `Wire.read()` in Puffer, dann `protocol.onReceive` unter Sperre. `onRequest()`:
-  `protocol.onRequest(buf)` unter Sperre, dann `Wire.write(buf, n)` außerhalb der Sperre.
+Requirements:
+- `MatrixScanner::scan`: all rows permanently `INPUT_PULLUP`, columns `INPUT`; per column
+  `OUTPUT`/`LOW`, short wait (`delayMicroseconds`, start value 20 µs, builder adjusts), read
+  all rows, column back to `INPUT`. Target: a full scan ≤ 5 ms (rather < 1 ms).
+- `I2cLink::begin`: register `Wire.onReceive`/`Wire.onRequest`, then
+  `Wire.begin((uint8_t)0x55, 2, 10, 100000UL)`. `onReceive(int len)`: up to 16 bytes via
+  `Wire.read()` into a buffer, then `protocol.onReceive` under the lock. `onRequest()`:
+  `protocol.onRequest(buf)` under the lock, then `Wire.write(buf, n)` outside the lock.
 - `main.cpp`: `setCpuFrequencyMhz(80)`; `ledcSetup(0, 1000, 8)`, `ledcAttachPin(9, 0)`,
-  `ledcWrite(0, 0)`; Scanner und I2C starten. `loop()`: alle 1 ms scannen,
-  `debouncer.update(raw, millis())`; bei Änderung `protocol.onScan(debouncer.stable())` unter
-  Sperre; danach `backlight().output()` lesen und `ledcWrite` nur bei Änderung.
-  Mit `KB_DEBUG`: Modus- und Helligkeitswechsel aus `loop()` heraus auf `Serial` (115200)
-  ausgeben, nie aus den Callbacks.
+  `ledcWrite(0, 0)`; start scanner and I2C. `loop()`: scan every 1 ms,
+  `debouncer.update(raw, millis())`; on change `protocol.onScan(debouncer.stable())` under
+  the lock; then read `backlight().output()` and call `ledcWrite` only on change.
+  With `KB_DEBUG`: print mode and brightness changes on `Serial` (115200) from `loop()`,
+  never from the callbacks.
 
-- [ ] **Step 1: Implementieren**
-- [ ] **Step 2: Build prüfen** – `~/.platformio/penv/bin/pio run -e c3` → `SUCCESS`
-- [ ] **Step 3: Tests weiterhin grün** – `pio test -e native`
-- [ ] **Step 4: Commit** – `"Hardware-Schicht und C3-Build"`
+- [ ] **Step 1: Implement**
+- [ ] **Step 2: Check build** – `~/.platformio/penv/bin/pio run -e c3` → `SUCCESS`
+- [ ] **Step 3: Tests still green** – `pio test -e native`
+- [ ] **Step 4: Commit**
 
 ---
 
-### Task 7: S3-Testprogramm und Dokumentation
+### Task 7: S3 test program and documentation
 
 **Files:** Create `tools/s3-tester/platformio.ini`, `tools/s3-tester/src/main.cpp`,
-`docs/PROTOCOL.md`; Modify `README.md`
+`docs/PROTOCOL.md`; modify `README.md`
 
 **Interfaces:**
-- Consumes: Protokoll aus Task 5 (nur über I2C)
+- Consumes: protocol from task 5 (only via I2C)
 
-S3-Tester (eigenes PlatformIO-Projekt, `espressif32@6.9.0`, Board `esp32-s3-devkitc-1`,
-`-D ARDUINO_USB_CDC_ON_BOOT=1`): GPIO10 HIGH (Strom Tastatur), 500 ms warten,
-`Wire.begin(18, 8)`. Ablauf jeweils bei 100 kHz und 400 kHz, Ausgabe `PASS`/`FAIL` je Punkt
-über USB-Seriell:
-1. `0x04` schreiben, mit Stop lesen (1 Byte) → `0x00`.
-2. `0x04` schreiben mit `endTransmission(false)` (Repeated Start), lesen → `0x00`.
-3. `0x08` schreiben, 2 Bytes lesen → `0xC3 0x01`.
-4. `0x01 0x80` → „Licht an?“ (Sichtprüfung, 2 s); `0x05` → dunkel; `0x06` → wieder an.
-5. `0x07` → 20 s lang Ereignisse anzeigen (`P<idx>`/`R<idx>`, `OVF`).
-6. `0x04` → 20 s lang Zeichen anzeigen.
-Hinweis im README: Der Tester ersetzt die App auf dem S3; Installation wie bei den
-anderen Apps (z. B. als T-Boot-Slot) – der Builder prüft das an t-SSH/t-Boot.
+S3 tester (separate PlatformIO project, `espressif32@6.9.0`, board `esp32-s3-devkitc-1`,
+`-D ARDUINO_USB_CDC_ON_BOOT=1`): GPIO10 HIGH (keyboard power), wait 500 ms,
+`Wire.begin(18, 8)`. Each sequence at 100 kHz and 400 kHz, output `PASS`/`FAIL` per check
+over USB serial:
+1. Write `0x04`, read with STOP (1 byte) → `0x00`.
+2. Write `0x04` with `endTransmission(false)` (repeated start), read → `0x00`.
+3. Write `0x08`, read 2 bytes → `0xC3 0x01`.
+4. `0x01 0x80` → "light on?" (visual check, 2 s); `0x05` → dark; `0x06` → on again.
+5. `0x07` → show events for 20 s (`P<idx>`/`R<idx>`, `OVF`).
+6. `0x04` → show characters for 20 s.
+Note in the README: the tester replaces the app on the S3; install it like the other apps
+(e.g. as a T-Boot slot) – the builder checks this against t-SSH/t-Boot.
 
-`docs/PROTOCOL.md`: Befehlstabelle, Antwortlängen, Ereigniskodierung mit Tastentabelle
-(Index → Taste), Versionserkennung mit Fallback, Beispielcode (Arduino) für
-`kbSleep()`, `kbWake()`, `kbReadEvent()`, `kbHasNewFirmware()`.
+`docs/PROTOCOL.md`: command table, response lengths, event encoding with key table
+(index → key), version detection with fallback, example code (Arduino) for `kbSleep()`,
+`kbWake()`, `kbReadEvent()`, `kbHasNewFirmware()`.
 
-`README.md`: Bauen, Tests, Verkabelung CP2102 (TXD→GPIO20, RXD→GPIO21, GND; nur 3V3, nie
-+5V), Bootmodus von Hand (GPIO9 an GND halten, EN kurz an GND), Sicherung
+`README.md`: build, tests, CP2102 wiring (TXD→GPIO20, RXD→GPIO21, GND; only 3V3, never
++5V), boot mode by hand (hold GPIO9 to GND, tap EN to GND), backup
 (`esptool.py --chip esp32c3 --port /dev/ttyUSB0 read_flash 0 ALL original-backup.bin`),
-Flashen (`pio run -e c3 -t upload`), Rückweg mit der Sicherung (`write_flash 0 original-backup.bin`).
+flashing (`pio run -e c3 -t upload`), way back with the backup (`write_flash 0 original-backup.bin`).
 
-- [ ] **Step 1: S3-Tester schreiben**
-- [ ] **Step 2: Build prüfen** – `cd tools/s3-tester && ~/.platformio/penv/bin/pio run` → `SUCCESS`
-- [ ] **Step 3: `docs/PROTOCOL.md` und `README.md` schreiben**
-- [ ] **Step 4: Auf Assistenten-Erwähnungen prüfen** – Suche (ohne `.pio`/`.git`) nach dem Namen des KI-Assistenten und nach Mitautor-Vermerken → keine Treffer
-- [ ] **Step 5: Commit und Push** – `git commit -m "S3-Tester, Protokoll- und Flash-Doku"`, `git push nas main && git push origin main`
+- [ ] **Step 1: Write the S3 tester**
+- [ ] **Step 2: Check build** – `cd tools/s3-tester && ~/.platformio/penv/bin/pio run` → `SUCCESS`
+- [ ] **Step 3: Write `docs/PROTOCOL.md` and `README.md`**
+- [ ] **Step 4: Check for assistant mentions** – search (without `.pio`/`.git`) for the AI assistant's name and for co-author lines → no hits
+- [ ] **Step 5: Commit**
 
 ---
 
-### Task 8: Inbetriebnahme am Gerät (wenn das Kabel da ist, mit dem Nutzer)
+### Task 8: Bring-up on the device (once the cable has arrived, together with the user)
 
-Manuell, Schritt für Schritt mit dem Nutzer:
+Manual, step by step with the user:
 
-- [ ] **Step 1:** Pins GPIO20/21, GPIO9, EN, GND auf der Tastaturplatine finden (Schaltplan/Sichtprüfung).
-- [ ] **Step 2:** Bootmodus, `esptool.py --chip esp32c3 flash_id` → Flash-Größe notieren
-  (ggf. `board_upload.flash_size` anpassen).
-- [ ] **Step 3:** Sicherung `read_flash 0 ALL original-backup.bin` (nicht ins Repo).
-- [ ] **Step 4:** Neue Firmware flashen, seriellen Log mitlesen (Start, Moduswechsel).
-- [ ] **Step 5:** S3-Tester laufen lassen: alle `PASS` bei 100 und 400 kHz; Sichtprüfung Licht.
-- [ ] **Step 6:** Meshtastic starten: Tastatur wird erkannt, Tippen, ALT+B, ALT+C.
-- [ ] **Step 7:** t-SSH und t-64 unverändert testen (Zeichen kommen wie vorher).
-- [ ] **Step 8:** Abweichungen als Fehler zurück in Task 5/6, Ergebnis im README festhalten, Commit + Push.
+- [ ] **Step 1:** Find GPIO20/21, GPIO9, EN, GND on the keyboard board (schematic / visual check).
+- [ ] **Step 2:** Boot mode, `esptool.py --chip esp32c3 flash_id` → note the flash size
+  (adjust `board_upload.flash_size` if needed).
+- [ ] **Step 3:** Backup `read_flash 0 ALL original-backup.bin` (not into the repo).
+- [ ] **Step 4:** Flash the new firmware, watch the serial log (start, mode changes).
+- [ ] **Step 5:** Run the S3 tester: all `PASS` at 100 and 400 kHz; visual check of the light.
+- [ ] **Step 6:** Start Meshtastic: keyboard detected, typing, ALT+B, ALT+C.
+- [ ] **Step 7:** Test t-SSH and t-64 unchanged (characters arrive as before).
+- [ ] **Step 8:** Feed deviations back as bugs into tasks 5/6, record the result in the README, commit + push.

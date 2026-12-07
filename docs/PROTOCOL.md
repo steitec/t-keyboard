@@ -1,77 +1,76 @@
-# T-Keyboard – I2C-Protokoll
+# T-Keyboard – I2C protocol
 
-Die Tastatur ist ein I2C-Slave an Adresse **0x55** (beim T-Deck: SDA GPIO18, SCL GPIO8 des
-ESP32-S3; vorher `BOARD_POWERON` GPIO10 auf HIGH). Es gibt keine Interrupt-Leitung: Der
-Master fragt regelmäßig ab (z. B. alle 5–15 ms).
+The keyboard is an I2C slave at address **0x55** (on the T-Deck: SDA GPIO18, SCL GPIO8 of the
+ESP32-S3; set `BOARD_POWERON` GPIO10 HIGH first). There is no interrupt line: the master polls
+regularly (e.g. every 5–15 ms).
 
-## Befehle (Schreiben)
+## Commands (write)
 
-| Befehl | Argument | Wirkung | seit |
+| Command | Argument | Effect | Since |
 |---|---|---|---|
-| `0x01` | Helligkeit 0–255 | Beleuchtung setzen (0 = aus) | Original |
-| `0x02` | Helligkeit 31–255 | Helligkeit, die ALT+B verwendet, wenn mit `0x01` 0 gesetzt wurde | Original |
-| `0x03` | – | Raw-Modus | Original |
-| `0x04` | – | Standardmodus (Zeichen) | Original |
-| `0x05` | – | Schlafen: Helligkeit merken, Licht aus | neu (v1) |
-| `0x06` | – | Aufwachen: gemerkte Helligkeit wiederherstellen | neu (v1) |
-| `0x07` | – | Ereignismodus (Drücken/Loslassen) | neu (v1) |
-| `0x08` | – | Versionsabfrage: der nächste Lesezugriff liefert `0xC3 0x01` (ein Moduswechsel verwirft die Antwort) | neu (v1) |
+| `0x01` | brightness 0–255 | set the backlight (0 = off) | original |
+| `0x02` | brightness 31–255 | brightness ALT+B uses when `0x01` set 0 | original |
+| `0x03` | – | raw mode | original |
+| `0x04` | – | standard mode (characters) | original |
+| `0x05` | – | sleep: remember brightness, light off | new (v1) |
+| `0x06` | – | wake: restore the remembered brightness | new (v1) |
+| `0x07` | – | event mode (press/release) | new (v1) |
+| `0x08` | – | version query: the next read returns `0xC3 0x01` (a mode switch discards the reply) | new (v1) |
 
-**Zwischen Schreiben und Lesen immer eine STOP-Bedingung senden** (Arduino:
-`Wire.endTransmission()` bzw. `endTransmission(true)`, nicht `false`). Bei einem Repeated
-Start beantwortet der I2C-Slave des Arduino-ESP32-Cores 2.0.17 den Lesezugriff, bevor er den
-geschriebenen Befehl verarbeitet hat. Meshtastic und die Original-Beispiele senden STOP.
+**Always send a STOP condition between write and read** (Arduino: `Wire.endTransmission()` or
+`endTransmission(true)`, not `false`). With a repeated start, the I2C slave of the Arduino-ESP32
+core 2.0.17 answers the read before it has processed the written command. Meshtastic and the
+original examples send a STOP.
 
-Mehrere Befehle dürfen in einer Übertragung stehen (z. B. `0x01 0x80 0x05`). Unbekannte
-Bytes werden ignoriert. Jeder Moduswechsel (`0x03`, `0x04`, `0x07`) leert die Warteschlange.
+Several commands may be sent in one write (e.g. `0x01 0x80 0x05`). Unknown bytes are ignored.
+Every mode switch (`0x03`, `0x04`, `0x07`) clears the queue.
 
-### Schlafen und Aufwachen
+### Sleep and wake
 
-- `0x01` im Schlaf speichert nur den Wert für das Aufwachen, das Licht bleibt aus.
-- ALT+B (Standard- und Raw-Modus) beendet den Schlaf und schaltet das Licht ein. So bleibt
-  die Taste benutzbar, wenn die App, die `0x05` gesendet hat, nicht mehr läuft.
-- Tasten werden im Schlaf weiter gemeldet. Die App entscheidet, ob ein Tastendruck weckt.
-- Doppeltes `0x05` oder `0x06` ohne vorheriges `0x05` hat keine Wirkung.
+- `0x01` while asleep only stores the value for waking; the light stays off.
+- ALT+B (standard and raw mode) ends the sleep and switches the light on. So the key stays
+  usable when the app that sent `0x05` is no longer running.
+- Keys are still reported while asleep. The app decides whether a key press wakes it.
+- A second `0x05`, or `0x06` without a previous `0x05`, has no effect.
 
-## Lesen
+## Reading
 
-| Modus | Bytes je Lesezugriff | Inhalt |
+| Mode | Bytes per read | Content |
 |---|---|---|
-| Standard (Start) | 1 | nächstes Zeichen, `0x00` = keines |
-| Raw | 5 | je Spalte ein Byte, Bit r = Zeile r gedrückt (entprellt) |
-| Ereignis | 1 | nächstes Ereignis, `0x00` = keines |
-| nach `0x08` | 2 | `0xC3 0x01` (einmalig, danach wieder wie im Modus) |
+| standard (at start) | 1 | next character, `0x00` = none |
+| raw | 5 | one byte per column, bit r = row r pressed (debounced) |
+| event | 1 | next event, `0x00` = none |
+| after `0x08` | 2 | `0xC3 0x01` (once, then as in the mode) |
 
-Zeichen im Standardmodus sind wie bei der Original-Firmware von LilyGO: Buchstaben, Shift
-= Großbuchstabe (−32), SYM = Symbolebene, ENTER `0x0D`, BACKSPACE `0x08`, ALT+C `0x0C`,
-ALT+B schaltet die Beleuchtung. Anders als im Original gehen bei schnellem Tippen keine
-Zeichen mehr verloren (Warteschlange mit 32 Plätzen).
+Characters in standard mode are the same as with LilyGO's original firmware: letters, Shift =
+upper case (−32), SYM = symbol layer, ENTER `0x0D`, BACKSPACE `0x08`, ALT+C `0x0C`, ALT+B
+toggles the backlight. Unlike the original, no characters are lost when typing fast (queue
+with 32 entries).
 
-### Ereignisse
+### Events
 
 ```
-Bit 7     : 1 = losgelassen, 0 = gedrückt
-Bit 0..6  : Tastennummer + 1 (1..35)
-0x7F      : Überlauf – Ereignisse gingen verloren; Zustand ggf. per Raw-Modus neu holen
+bit 7     : 1 = released, 0 = pressed
+bits 0..6 : key number + 1 (1..35)
+0x7F      : overflow – events were lost; fetch the state again in raw mode if needed
 ```
 
-Beim Einschalten des Ereignismodus kommt für jede schon gehaltene Taste zuerst ein
-Drück-Ereignis. ALT+B und ALT+C wirken im Ereignismodus nicht; alle Tasten, auch Shift,
-SYM und ALT, sind gewöhnliche Tasten.
+When event mode is switched on, every key already held first gets a press event. ALT+B and
+ALT+C have no effect in event mode; all keys, including Shift, SYM and ALT, are ordinary keys.
 
-### Tastennummern
+### Key numbers
 
-| Nr. | Taste | Nr. | Taste | Nr. | Taste | Nr. | Taste | Nr. | Taste |
+| No. | Key | No. | Key | No. | Key | No. | Key | No. | Key |
 |---|---|---|---|---|---|---|---|---|---|
 | 0 | Q | 7 | E | 14 | R | 21 | U | 28 | O |
 | 1 | W | 8 | S | 15 | G | 22 | H | 29 | L |
 | 2 | SYM | 9 | D | 16 | T | 23 | Y | 30 | I |
-| 3 | A | 10 | P | 17 | Shift rechts | 24 | Enter | 31 | Backspace |
+| 3 | A | 10 | P | 17 | right Shift | 24 | Enter | 31 | Backspace |
 | 4 | ALT | 11 | X | 18 | V | 25 | B | 32 | $ |
-| 5 | Leertaste | 12 | Z | 19 | C | 26 | N | 33 | M |
-| 6 | Mikrofon | 13 | Shift links | 20 | F | 27 | J | 34 | K |
+| 5 | Space | 12 | Z | 19 | C | 26 | N | 33 | M |
+| 6 | Microphone | 13 | left Shift | 20 | F | 27 | J | 34 | K |
 
-## Beispiel (Arduino, Master)
+## Example (Arduino, master)
 
 ```cpp
 #include <Wire.h>
@@ -83,7 +82,7 @@ static void kbSend(uint8_t cmd) {
     Wire.endTransmission();
 }
 
-// true, wenn die neue Firmware läuft; sonst nur Zeichen lesen wie bisher
+// true if the new firmware is running; otherwise keep reading characters as before
 bool kbHasNewFirmware() {
     kbSend(0x08);
     uint8_t b[2] = {};
@@ -93,16 +92,16 @@ bool kbHasNewFirmware() {
     return b[0] == 0xC3 && b[1] >= 0x01;
 }
 
-void kbSleep() { kbSend(0x05); }   // zusammen mit dem Bildschirm abschalten
-void kbWake()  { kbSend(0x06); }   // zusammen mit dem Bildschirm einschalten
+void kbSleep() { kbSend(0x05); }   // switch off together with the screen
+void kbWake()  { kbSend(0x06); }   // switch on together with the screen
 
-// Ereignismodus: einmal kbSend(0x07); dann regelmäßig aufrufen
-// Rückgabe 0 = nichts, sonst Ereignisbyte (siehe oben)
+// Event mode: call kbSend(0x07) once, then call this regularly.
+// Returns 0 = nothing, otherwise the event byte (see above).
 uint8_t kbReadEvent() {
     if (Wire.requestFrom(KB, (uint8_t)1) != 1) return 0;
     return Wire.read();
 }
 ```
 
-Mit der Original-Firmware liefert die Versionsabfrage ein Zeichen oder `0x00`, nie `0xC3`.
-Eine App kann also gefahrlos prüfen und sonst beim Ein-Zeichen-Lesen bleiben.
+With the original firmware the version query returns a character or `0x00`, never `0xC3`.
+So an app can safely check and otherwise stay with reading single characters.
