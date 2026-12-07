@@ -1,13 +1,86 @@
 # T-Keyboard
 
 Abwärtskompatible Firmware für den ESP32-C3, der die Tastatur des LilyGO T-Deck steuert.
-Sie verhält sich für Meshtastic & Co. wie die Original-Firmware und bietet zusätzlich
-Schlaf-/Weckbefehle für die Beleuchtung, einen Ereignismodus (Drücken/Loslassen) und eine
-Versionsabfrage.
+Für Meshtastic und andere Programme verhält sie sich wie die Original-Firmware von LilyGO.
+Zusätzlich bietet sie:
+
+- **Schlafen/Aufwachen** der Tastaturbeleuchtung (`0x05`/`0x06`), damit Apps sie zusammen
+  mit dem Bildschirm aus- und einschalten können,
+- einen **Ereignismodus** (`0x07`) mit Drücken und Loslassen jeder Taste, auch bei
+  mehreren gleichzeitig,
+- eine **Versionsabfrage** (`0x08`),
+- Entprellung und eine Warteschlange, damit beim schnellen Tippen nichts verloren geht.
+
+Protokoll für App-Entwickler: [docs/PROTOCOL.md](docs/PROTOCOL.md).
 
 ## Bauen und Testen
 
 ```
 pio test -e native     # gesamte Logik, ohne Hardware
-pio run -e c3          # Firmware für den ESP32-C3
+pio run -e c3          # Firmware für den ESP32-C3 -> .pio/build/c3/firmware.bin
 ```
+
+## Verkabelung (USB-TTL-Adapter, z. B. CP2102)
+
+Die USB-Pins des C3 (GPIO18/19) sind Tastenzeilen, daher wird seriell geflasht:
+
+| Adapter | Tastatur-C3 |
+|---|---|
+| TXD | GPIO20 (RX) |
+| RXD | GPIO21 (TX) |
+| GND | GND |
+| 3V3 | 3V3 (nur wenn der T-Deck nicht eingeschaltet ist) |
+
+**Niemals +5V an die Platine.** Der Adapter hat kein DTR/RTS, daher den Bootmodus von Hand:
+GPIO9 auf GND halten, EN kurz auf GND tippen, GPIO9 loslassen.
+
+## Original-Firmware sichern (vor dem ersten Flashen!)
+
+```
+esptool.py --chip esp32c3 --port /dev/ttyUSB0 flash_id
+esptool.py --chip esp32c3 --port /dev/ttyUSB0 read_flash 0 ALL original-backup.bin
+```
+
+Die Sicherung nicht ins Repo legen.
+
+## Flashen
+
+```
+pio run -e c3 -t upload --upload-port /dev/ttyUSB0
+pio device monitor -e c3 --port /dev/ttyUSB0      # Log: Start, Modus, Helligkeit
+```
+
+Zurück zur Original-Firmware:
+
+```
+esptool.py --chip esp32c3 --port /dev/ttyUSB0 write_flash 0 original-backup.bin
+```
+
+## Prüfen am Gerät
+
+`tools/s3-tester/` ist ein kleines Programm für den T-Deck (ESP32-S3). Es prüft die
+Antworten der Tastatur bei 100 und 400 kHz, schaltet die Beleuchtung zur Sichtprüfung und
+zeigt danach je 20 s lang Ereignisse und Zeichen. Ausgabe über die USB-Konsole (115200).
+
+```
+cd tools/s3-tester && pio run      # .pio/build/s3-tester/firmware.bin
+```
+
+Installation wie die anderen Apps, z. B. in T-Boot über **SD** → Datei → Slot, oder per
+`esptool.py --chip esp32s3 write_flash 0x1A0000 .pio/build/s3-tester/firmware.bin` (Slot 1).
+
+## Aufbau
+
+```
+src/core/   Logik ohne Hardware: Entprellung, Original-Zeichen, Beleuchtung, Protokoll
+src/hw/     Matrix-Abtastung, I2C-Slave
+src/main.cpp
+test/       Unity-Tests (pio test -e native)
+tools/s3-tester/   Prüfprogramm für den T-Deck
+docs/reference/    Original-Firmware von LilyGO (MIT), Maßstab für die Kompatibilität
+```
+
+## Lizenz
+
+Die Datei `docs/reference/Keyboard_ESP32C3_original.ino` steht unter MIT-Lizenz
+(© Shenzhen Xin Yuan Electronic Technology Co., Ltd).
