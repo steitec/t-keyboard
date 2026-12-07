@@ -32,8 +32,8 @@ Referenz: `docs/reference/Keyboard_ESP32C3_original.ino` (MIT, Upstream-Commit `
 - Jeder Moduswechsel (`0x03`, `0x04`, `0x07`) leert die Warteschlange.
 - CPU 80 MHz wie im Original. `ARDUINO_USB_CDC_ON_BOOT=0` (GPIO18/19 sind Tastenzeilen).
 - Kein Logging in den I2C-Callbacks.
-- **Keine KI-Assistenten-Namen und keine Mitautor-Vermerke in Dateien oder Commits.** Commits nur auf den
-  Namen des Nutzers.
+- **Keine KI-Assistenten-Namen und keine Mitautor-Vermerke in Dateien oder Commits.** Commits nur
+  auf den Namen des Nutzers.
 - `pio` liegt unter `~/.platformio/penv/bin/pio` (nicht im PATH).
 
 ## Review Focus
