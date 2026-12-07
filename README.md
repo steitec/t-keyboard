@@ -1,5 +1,12 @@
 # T-Keyboard
 
+[![License](https://img.shields.io/github/license/steitec/t-keyboard)](LICENSE)
+[![Hardware](https://img.shields.io/badge/hardware-LilyGO%20T--Deck-blue)](https://lilygo.cc/products/t-deck)
+[![ESP32-C3](https://img.shields.io/badge/chip-ESP32--C3-orange)](https://www.espressif.com/en/products/socs/esp32-c3)
+[![PlatformIO](https://img.shields.io/badge/build-PlatformIO-ff7f00)](https://platformio.org)
+[![Status](https://img.shields.io/badge/status-noch%20nicht%20am%20Ger%C3%A4t%20getestet-yellow)](CHANGELOG.md)
+[![Wiki](https://img.shields.io/badge/docs-wiki-informational)](https://github.com/steitec/t-keyboard/wiki)
+
 Abwärtskompatible Firmware für den ESP32-C3, der die Tastatur des LilyGO T-Deck steuert.
 Für Meshtastic und andere Programme verhält sie sich wie die Original-Firmware von LilyGO.
 Zusätzlich bietet sie:
@@ -11,7 +18,8 @@ Zusätzlich bietet sie:
 - eine **Versionsabfrage** (`0x08`),
 - Entprellung und eine Warteschlange, damit beim schnellen Tippen nichts verloren geht.
 
-Protokoll für App-Entwickler: [docs/PROTOCOL.md](docs/PROTOCOL.md).
+Protokoll für App-Entwickler: [docs/PROTOCOL.md](docs/PROTOCOL.md). Änderungen: [CHANGELOG.md](CHANGELOG.md).
+Anleitungen im [Wiki](https://github.com/steitec/t-keyboard/wiki).
 
 ## Bauen und Testen
 
@@ -82,5 +90,5 @@ docs/reference/    Original-Firmware von LilyGO (MIT), Maßstab für die Kompati
 
 ## Lizenz
 
-Die Datei `docs/reference/Keyboard_ESP32C3_original.ino` steht unter MIT-Lizenz
+MIT, siehe [LICENSE](LICENSE). Die Datei `docs/reference/Keyboard_ESP32C3_original.ino` steht unter MIT-Lizenz
 (© Shenzhen Xin Yuan Electronic Technology Co., Ltd).
