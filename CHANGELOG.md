@@ -6,8 +6,9 @@ when the I2C protocol changes.
 
 ## 0.1.0 – unreleased
 
-Flashed on the device (2026-12-09): boots, is switched to event mode by the S3, ALT+B switches
-the backlight. Typing is not verified yet.
+Tested on the device (2026-12-09): boots, is switched to event mode by the S3 (T-64), every key
+works, ALT+B switches the backlight, ALT+2 gives F2 in T-64. Fast typing, several keys at once and
+apps with the original protocol (e.g. Meshtastic) are not verified yet.
 
 - Docs: flashing procedure as it worked on the device (power from the T-Deck's USB-C, boot mode
   by twisting IO09 to GND and power-cycling, `read_flash 0 0x400000` for PlatformIO's esptool).
