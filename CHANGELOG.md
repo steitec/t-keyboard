@@ -4,7 +4,7 @@ Changes of T-Keyboard, the firmware for the keyboard controller (ESP32-C3) of th
 Releases are git tags `vMAJOR.MINOR.PATCH`. The protocol version (reply to `0x08`) only goes up
 when the I2C protocol changes.
 
-## 0.1.0 – unreleased
+## 0.1.0 – 2026-12-09
 
 Tested on the device (2026-12-09): boots, is switched to event mode by the S3 (T-64), every key
 works, ALT+B switches the backlight, ALT+2 gives F2 in T-64, Meshtastic (original protocol) works

@@ -31,6 +31,13 @@ pio run -e c3          # firmware for the ESP32-C3 -> .pio/build/c3/firmware.bin
 
 ## Wiring (USB-TTL adapter, e.g. CP2102)
 
+> **⚠ Antenna:** opening the T-Deck means unplugging the LoRa antenna. Never switch the T-Deck on
+> without its antenna while a firmware that transmits over LoRa (e.g. Meshtastic) can boot – the
+> radio can be damaged. Make sure it boots a firmware that does not transmit, or plug the antenna
+> back in first. The wiki page
+> [Flashing step by step](https://github.com/steitec/t-keyboard/wiki/Flashing-step-by-step)
+> describes exactly how the first flash went.
+
 The C3's USB pins (GPIO18/19) are keyboard rows, so it is flashed over serial. The keyboard
 header is labelled TX(21), RX(20), IO09(Boot), RST, GND, VCC:
 
@@ -95,7 +102,14 @@ The first byte of a good backup is `0xE9`. Do not put the backup into the reposi
 
 ## Flash
 
-With the C3 in the bootloader:
+With the C3 in the bootloader, either the single image from the
+[latest release](https://github.com/steitec/t-keyboard/releases):
+
+```
+$ESPTOOL write_flash 0x0 t-keyboard-0.1.0-full.bin
+```
+
+or your own build:
 
 ```
 pio run -e c3
