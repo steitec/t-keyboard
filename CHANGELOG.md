@@ -6,7 +6,11 @@ when the I2C protocol changes.
 
 ## 0.1.0 – unreleased
 
-Not yet tested on the device (the programming cable has not arrived yet).
+Flashed on the device (2026-12-09): boots, is switched to event mode by the S3, ALT+B switches
+the backlight. Typing is not verified yet.
+
+- Docs: flashing procedure as it worked on the device (power from the T-Deck's USB-C, boot mode
+  by twisting IO09 to GND and power-cycling, `read_flash 0 0x400000` for PlatformIO's esptool).
 
 - First version, backward compatible with LilyGO's original firmware (as of June 2025): same
   characters, commands `0x01`–`0x04`, raw mode, ALT+B / ALT+C. Meshtastic detects the keyboard

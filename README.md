@@ -31,38 +31,93 @@ pio run -e c3          # firmware for the ESP32-C3 -> .pio/build/c3/firmware.bin
 
 ## Wiring (USB-TTL adapter, e.g. CP2102)
 
-The C3's USB pins (GPIO18/19) are keyboard rows, so it is flashed over serial:
+The C3's USB pins (GPIO18/19) are keyboard rows, so it is flashed over serial. The keyboard
+header is labelled TX(21), RX(20), IO09(Boot), RST, GND, VCC:
 
-| Adapter | Keyboard C3 |
+| Adapter | Keyboard header |
 |---|---|
-| TXD | GPIO20 (RX) |
-| RXD | GPIO21 (TX) |
+| TXD | RX (GPIO20) |
+| RXD | TX (GPIO21) |
 | GND | GND |
-| 3V3 | 3V3 (only when the T-Deck is switched off) |
+| 3V3 | leave open (see below) |
+| +5V | **never connect** |
 
-**Never connect +5V to the board.** The adapter has no DTR/RTS, so enter boot mode by hand:
-hold GPIO9 to GND, briefly tap EN to GND, release GPIO9.
+The adapter must use 3.3 V logic levels (a CP210x always does; check a CH340 with a multimeter
+on TXD).
+
+**Power:** VCC on the header is the T-Deck's 3.3 V rail. Feeding it from the adapter powers the
+whole T-Deck (S3, display), which is more than a typical adapter's 3V3 pin can supply. Instead,
+power the T-Deck from its own USB-C, **switched on**, with the battery disconnected, and connect
+only TXD, RXD and GND. Never power from both sides at once. While the T-Deck is switched off,
+the C3 is partly powered through the adapter's TXD line and keeps resetting (a flood of
+`ESP-ROM:` banners on the console); this is harmless, but do not leave it like that for long.
+
+**Boot mode:** the adapter has no DTR/RTS, so enter the bootloader by hand. Holding loose wire
+ends together is not reliable enough; it worked like this:
+
+1. T-Deck off.
+2. Twist the wires from IO09 and GND firmly together (or use a clip).
+3. T-Deck on. The C3 now waits in the bootloader.
+4. Untwist IO09 only after flashing. Then switch the T-Deck off and on again to start the firmware.
+
+At 115200 baud the ROM confirms the mode:
+`rst:0x1 (POWERON),boot:0x5 (DOWNLOAD(USB/UART0/1))` followed by `waiting for download`.
+`boot:0xc`/`0xd`/`0xf (SPI_FAST_FLASH_BOOT)` means GPIO9 was not low during power-up. While the
+original firmware runs, it prints `onRequest` for every I2C poll; esptool then fails with
+`Invalid head of packet (0x6F)`.
+
+Tapping RST to GND does reset the C3, but loose wires bounce and give several resets in a row,
+so the power-cycle method above is easier.
+
+## esptool
+
+The commands below use the esptool that ships with PlatformIO (v4.5.1; it does not know
+`read_flash ... ALL`). Because there is no DTR/RTS, every call needs
+`--before no_reset --after no_reset`:
+
+```
+ESPTOOL="$HOME/.platformio/penv/bin/python $HOME/.platformio/packages/tool-esptoolpy/esptool.py \
+  --chip esp32c3 --port /dev/ttyUSB0 --baud 460800 --before no_reset --after no_reset"
+```
 
 ## Back up the original firmware (before the first flash!)
 
+The keyboard C3 has 4 MB of flash (Winbond, ID ef/4016):
+
 ```
-esptool.py --chip esp32c3 --port /dev/ttyUSB0 flash_id
-esptool.py --chip esp32c3 --port /dev/ttyUSB0 read_flash 0 ALL original-backup.bin
+$ESPTOOL flash_id
+$ESPTOOL read_flash 0 0x400000 original-backup.bin
+$ESPTOOL read_flash 0 0x400000 verify-read.bin
+cmp original-backup.bin verify-read.bin && echo OK
 ```
 
-Do not put the backup into the repository.
+The first byte of a good backup is `0xE9`. Do not put the backup into the repository.
 
 ## Flash
 
+With the C3 in the bootloader:
+
 ```
-pio run -e c3 -t upload --upload-port /dev/ttyUSB0
+pio run -e c3
+$ESPTOOL write_flash -z --flash_mode dio --flash_freq 80m --flash_size 4MB \
+  0x0     .pio/build/c3/bootloader.bin \
+  0x8000  .pio/build/c3/partitions.bin \
+  0xe000  $HOME/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin \
+  0x10000 .pio/build/c3/firmware.bin
+```
+
+Then untwist IO09, switch the T-Deck off and on, and watch the log:
+
+```
 pio device monitor -e c3 --port /dev/ttyUSB0      # log: start, mode, brightness
 ```
 
-Back to the original firmware:
+A good start prints `T-Keyboard start`, then `mode <n> asleep <n>` once the S3 talks to it.
+
+Back to the original firmware (bootloader mode as above):
 
 ```
-esptool.py --chip esp32c3 --port /dev/ttyUSB0 write_flash 0 original-backup.bin
+$ESPTOOL write_flash 0 original-backup.bin
 ```
 
 ## Testing on the device
