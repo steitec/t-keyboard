@@ -4,7 +4,7 @@
 [![Hardware](https://img.shields.io/badge/hardware-LilyGO%20T--Deck-blue)](https://lilygo.cc/products/t-deck)
 [![ESP32-C3](https://img.shields.io/badge/chip-ESP32--C3-orange)](https://www.espressif.com/en/products/socs/esp32-c3)
 [![PlatformIO](https://img.shields.io/badge/build-PlatformIO-ff7f00)](https://platformio.org)
-[![Status](https://img.shields.io/badge/status-not%20yet%20tested%20on%20device-yellow)](CHANGELOG.md)
+[![Status](https://img.shields.io/badge/status-tested%20on%20device-brightgreen)](CHANGELOG.md)
 [![Wiki](https://img.shields.io/badge/docs-wiki-informational)](https://github.com/steitec/t-keyboard/wiki)
 
 Backward-compatible firmware for the ESP32-C3 that drives the keyboard of the LilyGO T-Deck.
