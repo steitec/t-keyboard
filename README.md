@@ -31,10 +31,12 @@ pio run -e c3          # firmware for the ESP32-C3 -> .pio/build/c3/firmware.bin
 
 ## Wiring (USB-TTL adapter, e.g. CP2102)
 
-> **⚠ Antenna:** opening the T-Deck means unplugging the LoRa antenna. Never switch the T-Deck on
-> without its antenna while a firmware that transmits over LoRa (e.g. Meshtastic) can boot – the
-> radio can be damaged. Make sure it boots a firmware that does not transmit, or plug the antenna
-> back in first. The wiki page
+> **⚠ Antenna:** opening the T-Deck means unplugging the LoRa antenna. **Never switch the T-Deck
+> on without its antenna** (or a 50 Ω dummy load), whatever firmware you expect to boot – if a
+> firmware transmits over LoRa (e.g. Meshtastic), the SX1262 is damaged. This happened to us while
+> flashing: our T-Deck's LoRa radio is defective since then. A test next to a second Meshtastic
+> device does not show it, because a damaged receiver still hears a node a few centimetres away.
+> The wiki page
 > [Flashing step by step](https://github.com/steitec/t-keyboard/wiki/Flashing-step-by-step)
 > describes exactly how the first flash went.
 

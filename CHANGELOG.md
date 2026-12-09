@@ -4,11 +4,19 @@ Changes of T-Keyboard, the firmware for the keyboard controller (ESP32-C3) of th
 Releases are git tags `vMAJOR.MINOR.PATCH`. The protocol version (reply to `0x08`) only goes up
 when the I2C protocol changes.
 
+## Unreleased
+
+- Docs: the antenna warning is stricter. Our T-Deck was switched on without its LoRa antenna
+  while flashing, and its SX1262 LoRa radio is defective since then. Never switch the opened
+  T-Deck on without antenna (or a 50 Ω dummy load), whatever firmware is expected to boot.
+  A Meshtastic test next to a second Meshtastic device does not show a damaged radio.
+
 ## 0.1.0 – 2026-12-09
 
 Tested on the device (2026-12-09): boots, is switched to event mode by the S3 (T-64), every key
-works, ALT+B switches the backlight, ALT+2 gives F2 in T-64, Meshtastic (original protocol) works
-as before, fast typing loses no characters, several keys at once each arrive exactly once.
+works, ALT+B switches the backlight, ALT+2 gives F2 in T-64, Meshtastic (original protocol) detects
+the keyboard and receives the typed characters as before (only the keyboard was tested; the
+LoRa radio turned out to be damaged, see Unreleased), fast typing loses no characters, several keys at once each arrive exactly once.
 
 - Docs: flashing procedure as it worked on the device (power from the T-Deck's USB-C, boot mode
   by twisting IO09 to GND and power-cycling, `read_flash 0 0x400000` for PlatformIO's esptool).
