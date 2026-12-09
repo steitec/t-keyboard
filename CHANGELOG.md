@@ -8,7 +8,7 @@ when the I2C protocol changes.
 
 Tested on the device (2026-12-09): boots, is switched to event mode by the S3 (T-64), every key
 works, ALT+B switches the backlight, ALT+2 gives F2 in T-64, Meshtastic (original protocol) works
-as before. Fast typing and several keys at once are not verified yet.
+as before, fast typing loses no characters. Several keys at once are not verified yet.
 
 - Docs: flashing procedure as it worked on the device (power from the T-Deck's USB-C, boot mode
   by twisting IO09 to GND and power-cycling, `read_flash 0 0x400000` for PlatformIO's esptool).
