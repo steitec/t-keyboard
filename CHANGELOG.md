@@ -7,8 +7,9 @@ when the I2C protocol changes.
 ## Unreleased
 
 - Docs: the antenna warning is stricter. Our T-Deck was switched on without its LoRa antenna
-  while flashing, and its SX1262 LoRa radio is defective since then. Never switch the opened
-  T-Deck on without antenna (or a 50 Ω dummy load), whatever firmware is expected to boot.
+  while flashing, and its SX1262 LoRa radio is defective since then. The antenna is unplugged to
+  open the T-Deck; plug it back in (or a 50 Ω dummy load) before flashing, because flashing needs
+  the T-Deck switched on while the S3 keeps running its firmware.
   A Meshtastic test next to a second Meshtastic device does not show a damaged radio.
 
 ## 0.1.0 – 2026-12-09
