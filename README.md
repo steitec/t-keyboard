@@ -66,8 +66,9 @@ pio run -e c3          # firmware for the ESP32-C3 -> .pio/build/c3/firmware.bin
 > [Flashing step by step](https://github.com/steitec/t-keyboard/wiki/Flashing-step-by-step)
 > describes exactly how the first flash went.
 
-The C3's USB pins (GPIO18/19) are keyboard rows, so it is flashed over serial. The keyboard
-header is labelled TX(21), RX(20), IO09(Boot), RST, GND, VCC:
+The C3's USB pins (GPIO18/19) are keyboard rows, so it is flashed over serial. The
+connections for this have **no labels** on the board. They are on the right-hand side, below the
+microphone, in this order from top to bottom: TX(21), RX(20), IO09(Boot), RST, GND, VCC.
 
 | Adapter | Keyboard header |
 |---|---|

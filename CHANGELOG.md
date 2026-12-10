@@ -11,6 +11,8 @@ when the I2C protocol changes.
   open the T-Deck; plug it back in (or a 50 Ω dummy load) before flashing, because flashing needs
   the T-Deck switched on while the S3 keeps running its firmware.
   A Meshtastic test next to a second Meshtastic device does not show a damaged radio.
+- Docs: the keyboard's serial connections have no labels on the board; their position (right-hand
+  side, below the microphone, TX(21) at the top to VCC at the bottom) is described instead.
 
 ## 0.1.0 – 2026-12-09
 
